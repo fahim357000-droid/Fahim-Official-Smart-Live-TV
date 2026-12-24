@@ -35,5 +35,24 @@
   <body class="bg-[#0B0D11] text-[#F1F5F9] antialiased selection:bg-amber-500/30 selection:text-amber-100">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+  // ব্রাউজারের মিডিয়া নোটিফিকেশনে টাইটেল, ছবি এবং অ্যাকশন লুকানোর কোড
+  function hideMediaNotification() {
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.metadata = null;
+      navigator.mediaSession.setActionHandler('play', null);
+      navigator.mediaSession.setActionHandler('pause', null);
+      navigator.mediaSession.setActionHandler('seekbackward', null);
+      navigator.mediaSession.setActionHandler('seekforward', null);
+      navigator.mediaSession.setActionHandler('previoustrack', null);
+      navigator.mediaSession.setActionHandler('nexttrack', null);
+    }
+  }
+
+  // পেজ লোড হওয়ার পর এবং প্রতি ১ সেকেন্ড পরপর এটি চেক করবে
+  window.addEventListener('load', hideMediaNotification);
+  setInterval(hideMediaNotification, 1000);
+</script>
+
   </body>
 </html>
