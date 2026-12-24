@@ -287,6 +287,66 @@ export function VideoPlayer({
   const [copiedLink, setCopiedLink] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
 
+  // Sync clean channel title, brand name, and crisp official logo with mobile Chrome/OS media controls
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    if (!channel || !authSession || status === 'idle' || status === 'error') {
+      try {
+        ms.playbackState = 'none';
+        ms.metadata = null;
+      } catch {
+        // Ignore browsers with partial MediaSession support
+      }
+      return;
+    }
+
+    const logoSrc = (() => {
+      try {
+        const raw = brandLogoUrl || APP_CONFIG.defaultLogoUrl;
+        return new URL(raw, window.location.origin).href;
+      } catch {
+        return APP_CONFIG.defaultLogoUrl;
+      }
+    })();
+
+    try {
+      if (typeof MediaMetadata !== 'undefined') {
+        ms.metadata = new MediaMetadata({
+          title: channel.name,
+          artist: brandName,
+          album: channel.countryName || channel.categories[0] || 'Live TV',
+          artwork: [
+            { src: logoSrc, sizes: '192x192', type: 'image/png' },
+            { src: logoSrc, sizes: '512x512', type: 'image/png' },
+          ],
+        });
+      }
+      ms.playbackState = status === 'playing' ? 'playing' : status === 'paused' ? 'paused' : 'none';
+      ms.setActionHandler('play', () => {
+        void videoRef.current?.play().catch(() => {});
+      });
+      ms.setActionHandler('pause', () => {
+        videoRef.current?.pause();
+      });
+      ms.setActionHandler('previoustrack', hasPrev ? () => onPrevChannel() : null);
+      ms.setActionHandler('nexttrack', hasNext ? () => onNextChannel() : null);
+    } catch {
+      // Ignore unsupported action handlers on older browsers
+    }
+
+    return () => {
+      try {
+        ms.setActionHandler('play', null);
+        ms.setActionHandler('pause', null);
+        ms.setActionHandler('previoustrack', null);
+        ms.setActionHandler('nexttrack', null);
+      } catch {
+        // Ignore
+      }
+    };
+  }, [channel, authSession, status, brandName, brandLogoUrl, hasPrev, hasNext, onPrevChannel, onNextChannel]);
+
   const scheduleHideControls = useCallback((currentlyPlaying: boolean) => {
     if (hideTimerRef.current) {
       clearTimeout(hideTimerRef.current);

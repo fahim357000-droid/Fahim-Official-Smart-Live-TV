@@ -9,7 +9,6 @@ import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
-import { createServer as createViteServer } from 'vite';
 import { VERIFIED_PRIORITY_CHANNELS } from './src/config/fallbackChannels.ts';
 import type {
   AdminAssistantAction,
@@ -28,9 +27,12 @@ import type {
 dotenv.config();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const APP_ROOT = fs.existsSync(path.resolve(__dirname, 'package.json'))
+  ? __dirname
+  : path.resolve(__dirname, '..');
 const PORT = Number(process.env.PORT) || 3000;
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
-const DATA_DIR = path.resolve(__dirname, 'data');
+const DATA_DIR = path.resolve(APP_ROOT, 'data');
 const STORE_PATH = path.resolve(DATA_DIR, 'subscriptions.json');
 if (!STORE_PATH.startsWith(DATA_DIR + path.sep)) {
   throw new Error('Invalid store path configuration');
@@ -58,7 +60,7 @@ interface FirebaseWebConfig {
 
 function loadFirebaseWebConfig(): FirebaseWebConfig | null {
   try {
-    const cfgPath = path.resolve(__dirname, 'firebase-applet-config.json');
+    const cfgPath = path.resolve(APP_ROOT, 'firebase-applet-config.json');
     if (!fs.existsSync(cfgPath)) return null;
     const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as Partial<FirebaseWebConfig>;
     if (raw.projectId && raw.firestoreDatabaseId) {
@@ -596,15 +598,19 @@ function ensureStore(): SubscriptionStore {
 
 function saveStore(store: SubscriptionStore): void {
   storeCache = store;
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+    }
+    const tmpPath = path.resolve(DATA_DIR, `subscriptions.${process.pid}.${Date.now()}.tmp`);
+    if (!tmpPath.startsWith(DATA_DIR + path.sep)) {
+      throw new Error('Invalid temp store path');
+    }
+    fs.writeFileSync(tmpPath, JSON.stringify(store, null, 2), { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(tmpPath, STORE_PATH);
+  } catch (err) {
+    console.warn('Could not persist subscription store to disk (keeping in memory):', err);
   }
-  const tmpPath = path.resolve(DATA_DIR, `subscriptions.${process.pid}.${Date.now()}.tmp`);
-  if (!tmpPath.startsWith(DATA_DIR + path.sep)) {
-    throw new Error('Invalid temp store path');
-  }
-  fs.writeFileSync(tmpPath, JSON.stringify(store, null, 2), { encoding: 'utf8', mode: 0o600 });
-  fs.renameSync(tmpPath, STORE_PATH);
 }
 
 // --- Security & Auth Helpers ---
@@ -3577,8 +3583,8 @@ async function createApp() {
   // --- Direct App Launcher Downloads (Windows, macOS, Universal HTML) ---
 
   const resolvePublicAppUrl = (req: Request): string => {
-    const envUrl = process.env.APP_URL?.trim();
-    if (envUrl) {
+    const envUrl = (process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || '').trim();
+    if (envUrl && envUrl !== 'MY_APP_URL') {
       try {
         const parsed = new URL(envUrl);
         if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
@@ -3743,13 +3749,65 @@ async function createApp() {
     res.send(html);
   });
 
+  // Return clean JSON 404 for unknown API routes instead of SPA HTML
+  app.all('/api/*', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  // Clean JSON error handler for malformed JSON bodies or oversized payloads
+  app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    if (req.path.startsWith('/api/')) {
+      const status =
+        typeof err === 'object' &&
+        err !== null &&
+        'status' in err &&
+        typeof (err as { status?: unknown }).status === 'number'
+          ? (err as { status: number }).status
+          : 500;
+      const msg = err instanceof Error ? err.message : 'Internal server error';
+      console.error(`[api-error] ${req.method} ${req.path}:`, msg);
+      res.status(status >= 400 && status < 600 ? status : 500).json({
+        error: status === 413 ? 'Uploaded file or request is too large.' : 'Server request failed.',
+      });
+      return;
+    }
+    next(err);
+  });
+
   if (process.env.NODE_ENV === 'production') {
-    const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
-    app.get('/{*splat}', (_req: Request, res: Response) => {
+    const distPath = path.resolve(APP_ROOT, 'dist');
+    const publicPath = path.resolve(APP_ROOT, 'public');
+    app.use(
+      express.static(distPath, {
+        index: false,
+        setHeaders: (res, filePath) => {
+          const base = path.basename(filePath);
+          if (
+            base === 'index.html' ||
+            base === 'sw.js' ||
+            base === 'manifest.webmanifest' ||
+            base.startsWith('workbox-')
+          ) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      }),
+    );
+    if (fs.existsSync(publicPath)) {
+      app.use(express.static(publicPath, { index: false }));
+    }
+    app.get('*', (_req: Request, res: Response) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   } else {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -3763,9 +3821,20 @@ async function createApp() {
   }
 
   ensureStore();
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥 server listening on http://0.0.0.0:${PORT}`);
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(
+      `𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥 server listening on http://0.0.0.0:${PORT} (${process.env.NODE_ENV || 'development'})`,
+    );
   });
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
 }
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[server] unhandledRejection:', reason);
+});
+process.on('uncaughtException', (err) => {
+  console.error('[server] uncaughtException:', err);
+});
 
 void createApp();
