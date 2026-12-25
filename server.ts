@@ -790,9 +790,29 @@ function issueAuthBundle(
     deviceMac: device?.mac,
   };
 }
+function setAdminPersistCookie(res: Response, token: string): void {
+  res.cookie('admin_persist', token, {
+    maxAge: 365 * 24 * 60 * 60 * 1000,
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+  });
+}
+
+function getAdminPersistCookie(req: Request): string {
+  const raw = req.headers.cookie;
+  if (!raw) return '';
+  for (const part of raw.split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === 'admin_persist') return decodeURIComponent(v.join('='));
+  }
+  return '';
+}
 
 function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): void {
-  const token = extractBearerToken(req);
+const token = extractBearerToken(req) || getAdminPersistCookie(req);
+
   const payload = verifyToken(token, 'session');
   if (!payload || payload.role !== 'admin') {
     res.status(401).json({ error: 'Admin authentication required' });
@@ -1500,7 +1520,10 @@ async function createApp() {
       return;
     }
 
-    res.json(issueAuthBundle('admin'));
+  const bundle = issueAuthBundle('admin');
+setAdminPersistCookie(res, bundle.token);
+res.json(bundle);
+
   });
 
   // Exchange a verified Firebase Google ID token for a persistent backend Admin session
@@ -1539,7 +1562,10 @@ async function createApp() {
       });
       return;
     }
-    res.json(issueAuthBundle('admin', undefined, undefined, undefined, verified.email));
+  const bundle = issueAuthBundle('admin', undefined, undefined, undefined, verified.email);
+setAdminPersistCookie(res, bundle.token);
+res.json(bundle);
+
   });
 
   app.post('/api/auth/subscriber-login', (req: Request, res: Response) => {
@@ -2024,7 +2050,8 @@ async function createApp() {
   });
 
   app.get('/api/auth/me', (req: Request, res: Response) => {
-    const token = extractBearerToken(req);
+  const token = extractBearerToken(req) || getAdminPersistCookie(req);
+
     const payload = verifyToken(token, 'session');
     if (!payload) {
       res.status(401).json({ error: 'Session invalid or expired' });
