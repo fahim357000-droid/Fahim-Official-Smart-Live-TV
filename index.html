@@ -2,7 +2,9 @@
 <html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<link rel="manifest" href="/manifest.json" />
+
 <link rel="manifest" href="/manifest.json" />
 
     <title>𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥 — Global Live Television</title>
@@ -67,9 +69,14 @@
     transition: transform 0.15s ease;
     z-index: 9999 !important;
   }
-  @media (min-width: 1024px) {
-    video {
-      max-height: 55vh !important;
+video {
+  width: 100% !important;
+  height: 100% !important;
+  max-height: 100vh !important;
+  object-fit: contain !important;
+  image-rendering: -webkit-optimize-contrast;
+}
+
     }
   }
 </style>
