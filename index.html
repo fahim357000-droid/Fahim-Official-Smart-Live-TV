@@ -53,6 +53,45 @@
   window.addEventListener('load', hideMediaNotification);
   setInterval(hideMediaNotification, 1000);
 </script>
+<style>
+  html, body {
+    overflow-y: auto !important;
+    height: auto !important;
+    scroll-behavior: smooth;
+  }
+  button:focus, a:focus, [tabindex]:focus, [role="button"]:focus {
+    outline: 4px solid #f59e0b !important;
+    transform: scale(1.04);
+    transition: transform 0.15s ease;
+    z-index: 9999 !important;
+  }
+  @media (min-width: 1024px) {
+    video {
+      max-height: 55vh !important;
+    }
+  }
+</style>
+
+<script>
+  setInterval(() => {
+    document.querySelectorAll('div[class*="card"], div[class*="item"], button, a').forEach(el => {
+      if (!el.hasAttribute('tabindex') && (el.onclick || el.tagName === 'BUTTON' || el.tagName === 'A' || (el.className && typeof el.className === 'string' && el.className.includes('cursor-pointer')))) {
+        el.setAttribute('tabindex', '0');
+      }
+    });
+  }, 1500);
+
+  document.addEventListener('keydown', function(e) {
+    const active = document.activeElement;
+    if (e.key === 'Enter' && active) {
+      active.click();
+    } else if (e.key === 'ArrowDown') {
+      window.scrollBy({ top: 180, behavior: 'smooth' });
+    } else if (e.key === 'ArrowUp') {
+      window.scrollBy({ top: -180, behavior: 'smooth' });
+    }
+  });
+</script>
 
   </body>
 </html>
