@@ -2,105 +2,93 @@
 <html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<link rel="manifest" href="/manifest.json" />
-
-<link rel="manifest" href="/manifest.json" />
-
-    <title>𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥 — Global Live Television</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <link rel="manifest" href="/manifest.json" />
+    <title>Fahim Official Smart Live TV - Global Live Television</title>
     <meta
       name="description"
-      content="Smart global live TV streaming platform with HD channels from Bangladesh and every country worldwide, instant playback, and shareable live channel links."
+      content="Smart global live TV streaming platform with HD channels from Bangladesh and every country worldwide."
     />
-    <meta property="og:title" content="𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥 — Global Live Television" />
+    <meta property="og:title" content="Fahim Official Smart Live TV - Global Live Television" />
     <meta
       property="og:description"
       content="Watch live HD TV channels from Bangladesh and every country worldwide directly in your browser."
     />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/assets/aistudio/1000759982_50__1__5cecb5e6.png" />
+    <meta property="og:image" content="/assets/aistudio/1000755982_50__1_5cech5e6.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:image" content="/assets/aistudio/1000759982_50__1__5cecb5e6.png" />
+    <meta name="twitter:image" content="/assets/aistudio/1000755982_50__1_5cech5e6.png" />
     <meta name="theme-color" content="#0B0D11" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥" />
+    <meta name="apple-mobile-web-app-title" content="Fahim Official Smart Live TV" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4" />
     <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png?v=4" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=4" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Hind+Siliguri:wght@400;500;600;700&display=swap"
+      href="https://googleapis.com"
       rel="stylesheet"
     />
+    <style>
+      html, body {
+        overflow-y: auto !important;
+        height: auto !important;
+        scroll-behavior: smooth;
+      }
+      button:focus, a:focus, [tabindex]:focus, [role="button"]:focus {
+        outline: 4px solid #f59e0b !important;
+        transform: scale(1.04);
+        transition: transform 0.15s ease;
+        z-index: 9999 !important;
+      }
+      video {
+        width: 100% !important;
+        height: 100% !important;
+        max-height: 100vh !important;
+        object-fit: contain !important;
+        image-rendering: -webkit-optimize-contrast;
+      }
+    </style>
   </head>
   <body class="bg-[#0B0D11] text-[#F1F5F9] antialiased selection:bg-amber-500/30 selection:text-amber-100">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
     <script>
-  // ব্রাউজারের মিডিয়া নোটিফিকেশনে টাইটেল, ছবি এবং অ্যাকশন লুকানোর কোড
-  function hideMediaNotification() {
-    if ('mediaSession' in navigator) {
-      navigator.mediaSession.metadata = null;
-      navigator.mediaSession.setActionHandler('play', null);
-      navigator.mediaSession.setActionHandler('pause', null);
-      navigator.mediaSession.setActionHandler('seekbackward', null);
-      navigator.mediaSession.setActionHandler('seekforward', null);
-      navigator.mediaSession.setActionHandler('previoustrack', null);
-      navigator.mediaSession.setActionHandler('nexttrack', null);
-    }
-  }
-
-  // পেজ লোড হওয়ার পর এবং প্রতি ১ সেকেন্ড পরপর এটি চেক করবে
-  window.addEventListener('load', hideMediaNotification);
-  setInterval(hideMediaNotification, 1000);
-</script>
-<style>
-  html, body {
-    overflow-y: auto !important;
-    height: auto !important;
-    scroll-behavior: smooth;
-  }
-  button:focus, a:focus, [tabindex]:focus, [role="button"]:focus {
-    outline: 4px solid #f59e0b !important;
-    transform: scale(1.04);
-    transition: transform 0.15s ease;
-    z-index: 9999 !important;
-  }
-video {
-  width: 100% !important;
-  height: 100% !important;
-  max-height: 100vh !important;
-  object-fit: contain !important;
-  image-rendering: -webkit-optimize-contrast;
-}
-
-    }
-  }
-</style>
-
-<script>
-  setInterval(() => {
-    document.querySelectorAll('div[class*="card"], div[class*="item"], button, a').forEach(el => {
-      if (!el.hasAttribute('tabindex') && (el.onclick || el.tagName === 'BUTTON' || el.tagName === 'A' || (el.className && typeof el.className === 'string' && el.className.includes('cursor-pointer')))) {
-        el.setAttribute('tabindex', '0');
+      function hideMediaNotification() {
+        if ('mediaSession' in navigator) {
+          navigator.mediaSession.metadata = null;
+          navigator.mediaSession.setActionHandler('play', null);
+          navigator.mediaSession.setActionHandler('pause', null);
+          navigator.mediaSession.setActionHandler('seekbackward', null);
+          navigator.mediaSession.setActionHandler('seekforward', null);
+          navigator.mediaSession.setActionHandler('previoustrack', null);
+          navigator.mediaSession.setActionHandler('nexttrack', null);
+        }
       }
-    });
-  }, 1500);
+      window.addEventListener('load', hideMediaNotification);
+      setInterval(hideMediaNotification, 1000);
 
-  document.addEventListener('keydown', function(e) {
-    const active = document.activeElement;
-    if (e.key === 'Enter' && active) {
-      active.click();
-    } else if (e.key === 'ArrowDown') {
-      window.scrollBy({ top: 180, behavior: 'smooth' });
-    } else if (e.key === 'ArrowUp') {
-      window.scrollBy({ top: -180, behavior: 'smooth' });
-    }
-  });
-</script>
+      setInterval(() => {
+        document.querySelectorAll('div[class*="card"], div[class*="item"], button, a').forEach(el => {
+          if (!el.hasAttribute('tabindex') && (el.onclick || el.tagName === 'BUTTON' || el.tagName === 'A')) {
+            el.setAttribute('tabindex', '0');
+          }
+        });
+      }, 1500);
 
+      document.addEventListener('keydown', function(e) {
+        const active = document.activeElement;
+        if (e.key === 'Enter' && active) {
+          active.click();
+        } else if (e.key === 'ArrowDown') {
+          window.scrollBy({ top: 180, behavior: 'smooth' });
+        } else if (e.key === 'ArrowUp') {
+          window.scrollBy({ top: -180, behavior: 'smooth' });
+        }
+      });
+    </script>
   </body>
 </html>
