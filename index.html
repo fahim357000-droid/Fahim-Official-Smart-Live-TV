@@ -18,7 +18,7 @@
     <meta property="og:image" content="/assets/aistudio/1000755982_50__1_5cech5e6.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="/assets/aistudio/1000755982_50__1_5cech5e6.png" />
-    <meta name="theme-color" content="#0B0D11" />
+    <meta name="theme-color" content="#000011" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -27,7 +27,7 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png?v=4" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=4" />
     <link rel="preconnect" href="https://googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://gstatic.com" crossorigin />
     <link
       href="https://googleapis.com"
       rel="stylesheet"
@@ -38,12 +38,14 @@
         height: auto !important;
         scroll-behavior: smooth;
       }
+
       button:focus, a:focus, [tabindex]:focus, [role="button"]:focus {
         outline: 4px solid #f59e0b !important;
         transform: scale(1.04);
         transition: transform 0.15s ease;
         z-index: 9999 !important;
       }
+
       video {
         width: 100% !important;
         height: 100% !important;
@@ -53,10 +55,16 @@
       }
     </style>
   </head>
-  <body class="bg-[#0B0D11] text-[#F1F5F9] antialiased selection:bg-amber-500/30 selection:text-amber-100">
+  <body class="bg-[#000011] text-[#F1F5F9] antialiased selection:bg-amber-500/30 selection:text-amber-100">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
     <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js').catch(() => {});
+        });
+      }
+
       function hideMediaNotification() {
         if ('mediaSession' in navigator) {
           navigator.mediaSession.metadata = null;
@@ -68,6 +76,7 @@
           navigator.mediaSession.setActionHandler('nexttrack', null);
         }
       }
+
       window.addEventListener('load', hideMediaNotification);
       setInterval(hideMediaNotification, 1000);
 
