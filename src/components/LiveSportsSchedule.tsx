@@ -70,8 +70,8 @@ function TeamBadge({ logo, shortName, name }: { logo: string | null; shortName: 
   }
 
   return (
-    <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-br from-amber-500/25 to-slate-800 border border-amber-400/40 flex items-center justify-center font-mono text-[11px] font-bold text-amber-200 shrink-0">
-      {shortName.slice(0, 3)}
+    <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-br from-amber-500 via-orange-500 to-rose-600 border border-amber-300/60 flex items-center justify-center font-mono text-[11px] font-extrabold text-white shrink-0 shadow-sm">
+      {shortName.slice(0, 3).toUpperCase()}
     </div>
   );
 }

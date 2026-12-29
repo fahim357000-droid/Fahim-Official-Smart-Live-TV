@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Tv } from 'lucide-react';
 
 interface ChannelLogoProps {
@@ -15,7 +15,32 @@ const PROXY_FIRST_HOSTS = [
   'wikia.nocookie.net',
   'wikimedia.org',
   'upload.wikimedia.org',
+  'jagobd.com',
+  'nktvbangla.com',
+  'papaji.freetvindia.com',
+  'jiotvimages.cdn.jio.com',
+  'tvchinese.net',
+  'vivalivetv.com',
 ];
+
+const EMBLEM_PALETTES = [
+  'from-amber-500 via-orange-500 to-rose-600 text-white border-amber-300/45',
+  'from-sky-500 via-blue-600 to-indigo-700 text-white border-sky-300/45',
+  'from-emerald-500 via-teal-600 to-cyan-700 text-white border-emerald-300/45',
+  'from-fuchsia-500 via-purple-600 to-indigo-700 text-white border-fuchsia-300/45',
+  'from-rose-500 via-pink-600 to-purple-700 text-white border-rose-300/45',
+  'from-cyan-500 via-sky-600 to-blue-700 text-white border-cyan-300/45',
+  'from-lime-500 via-emerald-600 to-teal-700 text-white border-lime-300/45',
+  'from-orange-500 via-red-600 to-pink-700 text-white border-orange-300/45',
+];
+
+function hashName(name: string): number {
+  let h = 0;
+  for (let i = 0; i < name.length; i += 1) {
+    h = (h * 31 + name.charCodeAt(i)) | 0;
+  }
+  return Math.abs(h);
+}
 
 function isExternalHttpUrl(raw: string): boolean {
   return /^https?:\/\//i.test(raw);
@@ -35,7 +60,11 @@ function buildLogoProxyUrl(raw: string): string {
   return `/api/logo-proxy?url=${encodeURIComponent(raw)}`;
 }
 
-export function ChannelLogo({ src, name, size = 'md' }: ChannelLogoProps) {
+export const ChannelLogo = memo(function ChannelLogo({
+  src,
+  name,
+  size = 'md',
+}: ChannelLogoProps) {
   const [stage, setStage] = useState<'primary' | 'proxy' | 'failed'>('primary');
 
   useEffect(() => {
@@ -43,6 +72,7 @@ export function ChannelLogo({ src, name, size = 'md' }: ChannelLogoProps) {
   }, [src]);
 
   const initials = name
+    .replace(/[()[\]{}]/g, ' ')
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
@@ -77,30 +107,41 @@ export function ChannelLogo({ src, name, size = 'md' }: ChannelLogoProps) {
     setStage('failed');
   };
 
+  const sizePx = size === 'sm' ? 36 : size === 'lg' ? 56 : 44;
+
   if (resolvedSrc) {
     return (
       <div
-        className={`${sizeClass} shrink-0 bg-[#1A1F2B] border border-white/10 flex items-center justify-center overflow-hidden p-1.5`}
+        className={`${sizeClass} shrink-0 bg-[#1A1F2B] border border-white/15 flex items-center justify-center overflow-hidden p-1`}
       >
         <img
           src={resolvedSrc}
           alt={name}
+          width={sizePx}
+          height={sizePx}
           referrerPolicy="no-referrer"
           loading="lazy"
           decoding="async"
+          fetchPriority="low"
           onError={handleError}
-          className="w-full h-full object-contain"
+          className="w-full h-full object-contain rounded-sm"
         />
       </div>
     );
   }
 
+  const palette = EMBLEM_PALETTES[hashName(name || 'TV') % EMBLEM_PALETTES.length];
   return (
     <div
-      className={`${sizeClass} shrink-0 bg-gradient-to-br from-[#1f2636] to-[#131722] border border-white/10 flex items-center justify-center font-display font-semibold tracking-tight text-amber-400/90`}
-      aria-hidden="true"
+      className={`${sizeClass} shrink-0 relative bg-gradient-to-br border flex flex-col items-center justify-center font-display font-extrabold tracking-tight ${palette}`}
+      aria-label={name}
     >
-      {initials || <Tv className="w-4 h-4 text-slate-400" />}
+      <span className="leading-none">
+        {initials || <Tv className="w-4 h-4 text-white" />}
+      </span>
+      <span className="text-[7px] font-mono font-bold tracking-widest opacity-90 leading-none mt-0.5">
+        TV
+      </span>
     </div>
   );
-}
+});

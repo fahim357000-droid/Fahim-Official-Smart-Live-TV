@@ -457,6 +457,40 @@ interface CatalogCache {
 const POPULAR_COUNTRY_CODES = ['BD', 'IN', 'PK', 'SA', 'AE', 'GB', 'US', 'CA', 'TR', 'DE', 'FR', 'JP', 'MY', 'SG', 'AU'];
 
 let catalogCache: CatalogCache | null = null;
+const DEAD_STREAM_TTL_MS = 15 * 60 * 1000;
+const DEAD_STREAM_MAX_ENTRIES = 2000;
+const deadStreamCache = new Map<string, number>();
+
+function markStreamUnhealthy(url: string): void {
+  if (!url) return;
+  if (deadStreamCache.size >= DEAD_STREAM_MAX_ENTRIES) {
+    const oldestKey = deadStreamCache.keys().next().value;
+    if (oldestKey) deadStreamCache.delete(oldestKey);
+  }
+  deadStreamCache.set(url, Date.now() + DEAD_STREAM_TTL_MS);
+}
+
+function isStreamMarkedUnhealthy(url: string): boolean {
+  const exp = deadStreamCache.get(url);
+  if (!exp) return false;
+  if (Date.now() > exp) {
+    deadStreamCache.delete(url);
+    return false;
+  }
+  return true;
+}
+
+function prioritizeLiveFeeds(channel: TvChannel): TvChannel {
+  if (channel.streams.length <= 1) return channel;
+  const healthy: StreamFeed[] = [];
+  const unhealthy: StreamFeed[] = [];
+  for (const s of channel.streams) {
+    if (isStreamMarkedUnhealthy(s.url)) unhealthy.push(s);
+    else healthy.push(s);
+  }
+  if (unhealthy.length === 0 || healthy.length === 0) return channel;
+  return { ...channel, streams: [...healthy, ...unhealthy] };
+}
 let refreshPromise: Promise<CatalogCache> | null = null;
 let storeCache: SubscriptionStore | null = null;
 
@@ -1183,13 +1217,34 @@ async function loadGlobalCatalog(): Promise<CatalogCache> {
       'ZBCartoon.in',
       'NANTV.bd',
       'MatribhumiTV.bd',
+      'ChannelS.uk',
+      'JagoNews24.bd',
+      'OnkarNews.in',
+      'UBangla.in',
     ]);
+
+    const DEAD_STREAM_PATTERNS: RegExp[] = [
+      /^https?:\/\/tvn\d*\.chowdhury-shaheb\.com\//i,
+      /^https?:\/\/rangdhonulive\.samiulislamabhi\.workers\.dev\//i,
+      /^https?:\/\/app\.ncare\.live\//i,
+      /^https?:\/\/box\.bbaria\.net\/DurontoTV\//i,
+      /^https?:\/\/cdn-1\.netplaygo\.com\.br\/CARTOONITO\//i,
+      /^https?:\/\/stream\.ottlive\.co\.in\/(onkarnews|ubangla)\//i,
+      /^https?:\/\/cdn\.ottlive\.co\.in\/kolkatatv\//i,
+      /^https?:\/\/tvsen5\.aynaott\.com\/(RtvHD|banglavision|maasrangatv|atnbangla|xV4jEKf3D9zc|TnMn5kZz8aLm)\//i,
+      /^https?:\/\/tvsen6\.aynaott\.com\/(6xyZ3N4oHv2KBJdB6W4p|Epm7WrFa|kolkatatv)\//i,
+      /^https?:\/\/app24\.jagobd\.com\.bd\//i,
+    ];
+
+    const isKnownDeadStreamUrl = (url: string): boolean =>
+      DEAD_STREAM_PATTERNS.some((pattern) => pattern.test(url));
 
     for (const s of streams) {
       if (!s.url || (!s.url.startsWith('http://') && !s.url.startsWith('https://'))) {
         continue;
       }
       if (/\.mpd(\?|$)/i.test(s.url)) continue;
+      if (isKnownDeadStreamUrl(s.url)) continue;
       if (!s.channel || BLOCKED_DEAD_CHANNEL_IDS.has(s.channel)) continue;
       const meta = rawChannelLookup.get(s.channel);
       if (!meta || BLOCKED_DEAD_CHANNEL_IDS.has(meta.id)) continue;
@@ -1209,9 +1264,12 @@ async function loadGlobalCatalog(): Promise<CatalogCache> {
 
       const existing = channelMap.get(meta.id);
       if (existing) {
-        // Keep verified priority feeds first, and append unique backups (HTTPS sorted before HTTP) so failover works
+        // Keep verified priority feeds first; only append unique HTTPS backups so mixed-content HTTP feeds never poison priority channels
         if (!existing.streams.some((f) => f.url === feed.url)) {
-          if (!existing.isFeatured || existing.streams.length < 6) {
+          const allowBackup = existing.isFeatured
+            ? feed.url.startsWith('https://') && existing.streams.length < 4
+            : existing.streams.length < 6;
+          if (allowBackup) {
             existing.streams.push(feed);
           }
         }
@@ -3590,7 +3648,7 @@ res.json(bundle);
       const total = filtered.length;
       const start = (page - 1) * limit;
       const pageItems = filtered.slice(start, start + limit).map((ch) =>
-        streamsAuthorized ? ch : { ...ch, streams: [] },
+        streamsAuthorized ? prioritizeLiveFeeds(ch) : { ...ch, streams: [] },
       );
 
       res.setHeader('Cache-Control', 'no-store');
@@ -3628,7 +3686,7 @@ res.json(bundle);
         return;
       }
       res.setHeader('Cache-Control', 'no-store');
-      res.json(channel);
+      res.json(prioritizeLiveFeeds(channel));
     } catch (err) {
       console.error('Channel lookup error:', err);
       res.status(500).json({ error: 'Failed to look up channel' });
@@ -3995,6 +4053,15 @@ res.json(bundle);
       const { response: upstream, finalUrl } = await fetchWithRetryAndFallback(validated);
 
       if (!upstream.ok) {
+        if (
+          upstream.status === 404 ||
+          upstream.status === 410 ||
+          upstream.status === 451 ||
+          upstream.status === 502 ||
+          upstream.status === 504
+        ) {
+          markStreamUnhealthy(rawUrl);
+        }
         console.warn(`[stream-proxy] upstream HTTP ${upstream.status} ${validated.hostname}${validated.pathname}`);
         cleanup();
         res.status(upstream.status).send(`Upstream error: ${upstream.status}`);
@@ -4042,6 +4109,11 @@ res.json(bundle);
           const text = await upstream.text();
           cleanup();
           if (text.trimStart().startsWith('#EXTM3U')) {
+            if (/\/fallback\/playlist|\/promo-jagobd\//i.test(text)) {
+              markStreamUnhealthy(rawUrl);
+              res.status(502).send('Upstream placeholder stream');
+              return;
+            }
             const rewritten = rewriteM3u8Manifest(text, finalUrl, ua, ref, childTicket);
             res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
             res.send(rewritten);
@@ -4071,6 +4143,11 @@ res.json(bundle);
             }
             const fullText = Buffer.concat(chunks.map((c) => Buffer.from(c))).toString('utf8');
             cleanup();
+            if (/\/fallback\/playlist|\/promo-jagobd\//i.test(fullText)) {
+              markStreamUnhealthy(rawUrl);
+              res.status(502).send('Upstream placeholder stream');
+              return;
+            }
             res.setHeader('Cache-Control', 'no-store');
             const rewritten = rewriteM3u8Manifest(fullText, finalUrl, ua, ref, childTicket);
             res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
@@ -4144,6 +4221,7 @@ res.json(bundle);
       if (res.writableEnded || res.destroyed) return;
       const isAbort = err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError');
       if (isAbort && upstreamAbort.signal.aborted && !req.destroyed) {
+        markStreamUnhealthy(rawUrl);
         console.warn(`[stream-proxy] upstream timeout ${rawUrl}`);
         res.status(504).send('Upstream timeout');
         return;

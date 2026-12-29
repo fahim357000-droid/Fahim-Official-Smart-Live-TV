@@ -181,6 +181,14 @@ const NO_CORS_HOSTS = [
   'stream.ads.ottera.tv',
 ];
 
+function isAppleNativeHlsOnly(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const isIos = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isSafari = /Safari/i.test(ua) && !/Chrome|Chromium|CriOS|Android|Edg|OPR|Firefox|FxiOS/i.test(ua);
+  return isIos || isSafari;
+}
+
 function shouldAutoProxy(feed: StreamFeed): boolean {
   if (typeof window === 'undefined') return false;
   if (feed.userAgent || feed.referrer) return true;
@@ -272,6 +280,7 @@ export function VideoPlayer({
   const lastAdvancingTimeRef = useRef(0);
   const lastProgressAtRef = useRef(0);
   const failoverRef = useRef<() => void>(() => {});
+  const triedFeedsRef = useRef<Set<number>>(new Set());
   const channelRef = useRef<TvChannel | null>(channel);
   const authSessionRef = useRef<AuthSession | null>(authSession);
   channelRef.current = channel;
@@ -446,13 +455,11 @@ export function VideoPlayer({
       setIsBuffering(false);
       return;
     }
-    // On slow networks / Data Saver, start directly on a lighter feed if the channel provides one
-    let initialFeedIdx = 0;
-    if (dataSaver && ch.streams.length > 1) {
-      const lowIdx = ch.streams.findIndex((s) => /\b(240p|280p|360p|480p)\b/i.test(s.quality || ''));
-      if (lowIdx >= 0) initialFeedIdx = lowIdx;
-    }
-    const firstFeed = ch.streams[initialFeedIdx] ?? ch.streams[0];
+    // Always start on feed 0 (verified primary HTTPS feed). Data Saver caps bitrate/resolution
+    // cleanly inside hls.js instead of jumping to an unverified low-res backup URL.
+    const initialFeedIdx = 0;
+    const firstFeed = ch.streams[initialFeedIdx];
+    triedFeedsRef.current = new Set([initialFeedIdx]);
     setFeedIndex(initialFeedIdx);
     setUseProxy(firstFeed ? shouldAutoProxy(firstFeed) : false);
     setPreferNativeHls(false);
@@ -733,16 +740,31 @@ export function VideoPlayer({
         setUseProxy(true);
         return;
       }
-      if (!preferNativeHls && !isDirectFile && video.canPlayType('application/vnd.apple.mpegurl')) {
+      // Only fall back to native <video> HLS on real Apple Safari/iOS WebKit.
+      // Android Chrome reports canPlayType(...) === 'maybe' yet fails proxied m3u8 with video-err-4.
+      if (
+        !preferNativeHls &&
+        !isDirectFile &&
+        isAppleNativeHlsOnly() &&
+        video.canPlayType('application/vnd.apple.mpegurl')
+      ) {
         setPreferNativeHls(true);
         return;
       }
-      if (feedIndex + 1 < ch.streams.length) {
-        const nextFeed = ch.streams[feedIndex + 1];
-        setPreferNativeHls(false);
-        setFeedIndex(feedIndex + 1);
-        setUseProxy(shouldAutoProxy(nextFeed));
-        return;
+      triedFeedsRef.current.add(feedIndex);
+      if (ch.streams.length > 1) {
+        // Wrap around across all feeds so starting mid-list or manually switching never skips feed 0
+        for (let offset = 1; offset < ch.streams.length; offset += 1) {
+          const candidateIdx = (feedIndex + offset) % ch.streams.length;
+          if (!triedFeedsRef.current.has(candidateIdx)) {
+            triedFeedsRef.current.add(candidateIdx);
+            const nextFeed = ch.streams[candidateIdx];
+            setPreferNativeHls(false);
+            setFeedIndex(candidateIdx);
+            setUseProxy(shouldAutoProxy(nextFeed));
+            return;
+          }
+        }
       }
       setLastErrorDetail(lastErrorDetailRef.current ?? `stream-unavailable · ${modeTag}`);
       setStatus('error');
@@ -765,7 +787,7 @@ export function VideoPlayer({
       }, Math.min(delayMs, remainingCap));
     };
 
-    armStartupWatchdog(useProxy ? 14000 : 10000);
+    armStartupWatchdog(useProxy ? 16000 : 12000);
 
     const attachNativePlayback = () => {
       video.src = src;
@@ -924,7 +946,9 @@ export function VideoPlayer({
                   respCode === 404 ||
                   respCode === 410 ||
                   respCode === 429 ||
-                  respCode === 451;
+                  respCode === 451 ||
+                  respCode === 502 ||
+                  respCode === 504;
                 const maxRetries = useProxy ? 1 : 0;
                 if (!immediateFailover && networkRetryCount < maxRetries) {
                   networkRetryCount += 1;
@@ -1691,6 +1715,7 @@ export function VideoPlayer({
                       type="button"
                       onClick={() => {
                         const firstFeed = channel?.streams[0];
+                        triedFeedsRef.current = new Set([0]);
                         setPreferNativeHls(false);
                         setLastErrorDetail(null);
                         lastErrorDetailRef.current = null;
@@ -1706,6 +1731,7 @@ export function VideoPlayer({
                     <button
                       type="button"
                       onClick={() => {
+                        triedFeedsRef.current = new Set([feedIndex]);
                         setPreferNativeHls(false);
                         setLastErrorDetail(null);
                         lastErrorDetailRef.current = null;
@@ -2132,6 +2158,8 @@ export function VideoPlayer({
                   type="button"
                   onClick={() => {
                     const nextIdx = (feedIndex + 1) % channel.streams.length;
+                    triedFeedsRef.current = new Set([nextIdx]);
+                    setPreferNativeHls(false);
                     setFeedIndex(nextIdx);
                     setUseProxy(shouldAutoProxy(channel.streams[nextIdx]));
                   }}

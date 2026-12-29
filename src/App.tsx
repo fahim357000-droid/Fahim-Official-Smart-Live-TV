@@ -236,7 +236,7 @@ export default function App() {
   const [trialExpiredNotice, setTrialExpiredNotice] = useState(false);
 
   const [channels, setChannels] = useState<TvChannel[]>(() =>
-    VERIFIED_PRIORITY_CHANNELS.map((c) => ({ ...c, streams: [] })),
+    VERIFIED_PRIORITY_CHANNELS.slice(0, 24).map((c) => ({ ...c, streams: [] })),
   );
   const [countries, setCountries] = useState<CountrySummary[]>([]);
   const [catalogCategories, setCatalogCategories] = useState<CategorySummary[]>([]);
@@ -1083,7 +1083,9 @@ export default function App() {
       .catch(() => {
         if (!cancelled && isFirstPage) {
           setChannels(
-            VERIFIED_PRIORITY_CHANNELS.map((c) => (authSession ? c : { ...c, streams: [] })),
+            VERIFIED_PRIORITY_CHANNELS.slice(0, 24).map((c) =>
+              authSession ? c : { ...c, streams: [] },
+            ),
           );
         }
       })
@@ -2308,6 +2310,54 @@ export default function App() {
                   </button>
                 );
               })}
+            </div>
+          )}
+
+          {/* Kids & Bangla Cartoon Quick Banner (Motu Patlu Bangla + Live Bangla Cartoon) */}
+          {viewMode === 'catalog' && (selectedCategory === 'kids' || selectedCategory === 'animation') && (
+            <div className="mt-4 rounded-2xl bg-gradient-to-r from-[#2e1065]/92 via-[#1e3a8a]/92 to-[#0f766e]/92 border border-amber-300/40 p-3.5 sm:p-4 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start sm:items-center gap-3 min-w-0">
+                <img
+                  src="/assets/channel-logos/zbcartoon.svg"
+                  alt="Bangla Cartoon Kids"
+                  className="w-11 h-11 rounded-xl border border-white/25 shadow-sm shrink-0"
+                />
+                <div className="min-w-0">
+                  <p className="font-display text-sm sm:text-base font-extrabold text-amber-200 leading-snug">
+                    {lang === 'bn'
+                      ? 'মটু পাতলু বাংলা ও বাচ্চাদের কার্টুন জোন'
+                      : 'Motu Patlu Bangla & Kids Cartoon Zone'}
+                  </p>
+                  <p className="text-[11px] sm:text-xs text-slate-100/90 mt-0.5 leading-relaxed">
+                    {lang === 'bn'
+                      ? 'লাইভ বাংলা কার্টুন (ZB Cartoon, দুরন্ত টিভি) সরাসরি এই অ্যাপেই দেখুন। মটু পাতলু বাংলা সরাসরি অফিশিয়াল চ্যানেলে দেখতে নিচের বাটনে চাপ দিন।'
+                      : 'Watch live Bangla cartoons (ZB Cartoon, Duronto TV) right here, or open official Motu Patlu Bangla episodes & live streams.'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const zb = channels.find((c) => c.id === 'ZBCartoon.in')
+                      || VERIFIED_PRIORITY_CHANNELS.find((c) => c.id === 'ZBCartoon.in');
+                    if (zb) selectChannel(zb);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold transition-colors whitespace-nowrap shadow-sm"
+                >
+                  <Tv className="w-3.5 h-3.5" />
+                  <span>{lang === 'bn' ? 'ZB কার্টুন বাংলা' : 'ZB Cartoon Bangla'}</span>
+                </button>
+                <a
+                  href="https://www.youtube.com/@SonicGangBangla"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-400 hover:to-pink-500 text-white text-xs font-extrabold transition-colors whitespace-nowrap shadow-sm"
+                >
+                  <Smile className="w-3.5 h-3.5" />
+                  <span>{lang === 'bn' ? 'মটু পাতলু বাংলা ▶' : 'Motu Patlu Bangla ▶'}</span>
+                </a>
+              </div>
             </div>
           )}
 

@@ -2,7 +2,7 @@ import type { SubscriptionPlan } from '../types/tv.ts';
 
 export const APP_CONFIG = {
   brandName: '𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥',
-  defaultLogoUrl: '/assets/aistudio/1000759982_50__1__5cecb5e6.png',
+  defaultLogoUrl: '/assets/brand-logo-160.png',
   supportWhatsappDisplay: '+8801842630091',
   supportWhatsappDigits: '8801842630091',
   supportEmail: 'Fahim53500@gmail.com',
@@ -11,6 +11,7 @@ export const APP_CONFIG = {
 } as const;
 
 const LEGACY_DEFAULT_LOGO_URLS = new Set([
+  '/assets/aistudio/1000759982_50__1__5cecb5e6.png',
   '/assets/aistudio/image_f790ffc9__2__bcea7488.jpg',
   '/assets/aistudio/image_33ebe385__2__672d309d.jpg',
 ]);
