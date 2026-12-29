@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import Hls from 'hls.js';
+import type Hls from 'hls.js';
+
+let cachedHlsPromise: Promise<typeof import('hls.js').default> | null = null;
+function loadHlsClass(): Promise<typeof import('hls.js').default> {
+  if (!cachedHlsPromise) {
+    cachedHlsPromise = import('hls.js').then((mod) => mod.default);
+  }
+  return cachedHlsPromise;
+}
 import {
   Check,
   ChevronDown,
@@ -224,7 +232,7 @@ export function VideoPlayer({
   startingTrial = false,
   trialError = null,
   trialExpired = false,
-  trialRemainingSec = 0,
+  trialRemainingSec: _trialRemainingSec = 0,
   trialTotalMinutes = 5,
   brandName = '𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥',
   brandLogoUrl = APP_CONFIG.defaultLogoUrl,
@@ -234,6 +242,24 @@ export function VideoPlayer({
   noticeSlot,
   onOpenSportsSchedule,
 }: VideoPlayerProps) {
+  const [localTrialRemainingSec, setLocalTrialRemainingSec] = useState<number>(() =>
+    authSession?.role === 'trial'
+      ? Math.max(0, Math.ceil((authSession.expiresAt - Date.now()) / 1000))
+      : _trialRemainingSec,
+  );
+
+  useEffect(() => {
+    if (authSession?.role !== 'trial') {
+      setLocalTrialRemainingSec(0);
+      return;
+    }
+    const tick = () => {
+      setLocalTrialRemainingSec(Math.max(0, Math.ceil((authSession.expiresAt - Date.now()) / 1000)));
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [authSession?.role, authSession?.expiresAt]);
   const t = TRANSLATIONS[lang];
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -498,22 +524,29 @@ export function VideoPlayer({
     }
   }, [qualityPreset, dataSaver, qualities, applyQualityPreset]);
 
-  // Periodically sample live bandwidth estimate while playing
+  // Periodically sample live bandwidth estimate while playing (throttled to avoid unneeded re-renders)
   useEffect(() => {
     if (status !== 'playing') return;
+    const applyEstimate = (nextBps: number) => {
+      setEstimatedBps((prev) => {
+        if (!prev || prev <= 0) return nextBps;
+        const deltaRatio = Math.abs(nextBps - prev) / prev;
+        return deltaRatio >= 0.15 ? nextBps : prev;
+      });
+    };
     const sample = () => {
       const hls = hlsRef.current;
       if (hls && Number.isFinite(hls.bandwidthEstimate) && hls.bandwidthEstimate > 0) {
-        setEstimatedBps(hls.bandwidthEstimate);
+        applyEstimate(hls.bandwidthEstimate);
         return;
       }
       const conn = (navigator as Navigator & { connection?: NetworkInformationLike }).connection;
       if (conn && typeof conn.downlink === 'number' && conn.downlink > 0) {
-        setEstimatedBps(conn.downlink * 1_000_000);
+        applyEstimate(conn.downlink * 1_000_000);
       }
     };
     sample();
-    const timer = setInterval(sample, 3000);
+    const timer = setInterval(sample, 5000);
     return () => clearInterval(timer);
   }, [status]);
 
@@ -734,158 +767,7 @@ export function VideoPlayer({
 
     armStartupWatchdog(useProxy ? 14000 : 10000);
 
-    if (!isDirectFile && !preferNativeHls && Hls.isSupported()) {
-      const lowTarget = dataSaver || qualityPreset === '280' || qualityPreset === '360' || qualityPreset === '480';
-      const hls = new Hls({
-        enableWorker: false,
-        lowLatencyMode: false,
-        startFragPrefetch: false,
-        capLevelToPlayerSize: qualityPreset === 'auto' && !dataSaver,
-        startLevel: 0,
-        abrEwmaDefaultEstimate: dataSaver ? 220000 : getInitialBandwidthEstimate(),
-        abrBandWidthFactor: 0.72,
-        abrBandWidthUpFactor: 0.55,
-        liveSyncDurationCount: 3,
-        liveMaxLatencyDurationCount: 8,
-        maxBufferLength: lowTarget ? 18 : 24,
-        maxMaxBufferLength: lowTarget ? 36 : 48,
-        backBufferLength: 6,
-        maxBufferHole: 1.0,
-        highBufferWatchdogPeriod: 3,
-        nudgeMaxRetry: 8,
-        nudgeOffset: 0.25,
-        manifestLoadingTimeOut: 9000,
-        manifestLoadingMaxRetry: 2,
-        manifestLoadingRetryDelay: 400,
-        levelLoadingTimeOut: 9000,
-        levelLoadingMaxRetry: 2,
-        levelLoadingRetryDelay: 400,
-        fragLoadingTimeOut: 15000,
-        fragLoadingMaxRetry: 3,
-        fragLoadingRetryDelay: 500,
-        xhrSetup: (xhr, url) => {
-          if (url.includes('/api/stream-proxy') && authToken) {
-            xhr.setRequestHeader('Authorization', `Bearer ${authToken}`);
-          }
-        },
-      });
-      hlsRef.current = hls;
-
-      hls.loadSource(src);
-      hls.attachMedia(video);
-
-      hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
-        if (destroyed) return;
-        lastProgressAtRef.current = Date.now();
-        armStartupWatchdog(14000);
-        const levels: QualityOption[] = data.levels
-          .map((lvl, idx) => ({
-            index: idx,
-            height: lvl.height || 0,
-            bitrate: lvl.bitrate || 0,
-            label: lvl.height ? `${lvl.height}p` : `${Math.round((lvl.bitrate || 0) / 1000)}k`,
-          }))
-          .sort((a, b) => (a.height || a.bitrate) - (b.height || b.bitrate));
-        setQualities(levels);
-        applyQualityPreset(hls, qualityPreset, levels, dataSaver);
-        if (levels.length === 1 && levels[0].height > 0) {
-          setActiveResolution(`${levels[0].height}p`);
-        }
-        void attemptPlay(video);
-      });
-
-      hls.on(Hls.Events.FRAG_LOADED, () => {
-        if (destroyed) return;
-        lastProgressAtRef.current = Date.now();
-        if (!firstFrameDecodedRef.current) {
-          armStartupWatchdog(10000);
-        } else {
-          setIsBuffering(false);
-        }
-      });
-
-      hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
-        if (destroyed) return;
-        const lvl = hls.levels[data.level];
-        if (lvl?.height) {
-          setActiveResolution(`${lvl.height}p`);
-        }
-      });
-
-      hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (destroyed) return;
-        if (data.response?.code === 401 && String(data.response?.url ?? '').includes('/api/stream-proxy')) {
-          clearWatchdog();
-          clearStallTimer();
-          hls.destroy();
-          hlsRef.current = null;
-          onSessionExpired();
-          return;
-        }
-        if (!data.fatal && data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR) {
-          if (firstFrameDecodedRef.current) {
-            setIsBuffering(true);
-            scheduleStallRecovery();
-          }
-          return;
-        }
-        const httpCode = data.response?.code ? ` HTTP ${data.response.code}` : '';
-        if (!data.fatal) {
-          if (
-            data.details === Hls.ErrorDetails.BUFFER_APPEND_ERROR ||
-            data.details === Hls.ErrorDetails.FRAG_PARSING_ERROR ||
-            data.details === Hls.ErrorDetails.FRAG_LOAD_ERROR ||
-            data.details === Hls.ErrorDetails.FRAG_LOAD_TIMEOUT
-          ) {
-            recordError(`${data.details}${httpCode}`);
-          }
-          return;
-        }
-        if (data.fatal) {
-          recordError(`${data.type}:${data.details}${httpCode}`);
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-            const respCode = data.response?.code ?? 0;
-            const immediateFailover =
-              respCode === 0 ||
-              respCode === 403 ||
-              respCode === 404 ||
-              respCode === 410 ||
-              respCode === 429 ||
-              respCode === 451;
-            // Fail over direct streams to proxy quickly on CORS/4xx/errors; retry transient proxy glitches once
-            const maxRetries = useProxy ? 1 : 0;
-            if (!immediateFailover && networkRetryCount < maxRetries) {
-              networkRetryCount += 1;
-              setTimeout(() => {
-                if (!destroyed) hls.startLoad();
-              }, 500);
-              return;
-            }
-            if (!useProxy) {
-              clearWatchdog();
-              clearStallTimer();
-              hls.destroy();
-              hlsRef.current = null;
-              setUseProxy(true);
-              return;
-            }
-          }
-          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetryCount < 3) {
-            mediaRetryCount += 1;
-            if (mediaRetryCount === 2) {
-              hls.swapAudioCodec();
-            }
-            hls.recoverMediaError();
-            return;
-          }
-          clearWatchdog();
-          clearStallTimer();
-          hls.destroy();
-          hlsRef.current = null;
-          handleFailure(`${data.type}:${data.details}${httpCode}`);
-        }
-      });
-    } else if (video.canPlayType('application/vnd.apple.mpegurl') || isDirectFile) {
+    const attachNativePlayback = () => {
       video.src = src;
       const onLoaded = () => {
         if (!destroyed) {
@@ -901,14 +783,191 @@ export function VideoPlayer({
       video.addEventListener('error', onError);
 
       return () => {
-        destroyed = true;
-        clearWatchdog();
-        clearStallTimer();
         video.removeEventListener('loadedmetadata', onLoaded);
         video.removeEventListener('error', onError);
         video.removeAttribute('src');
         video.load();
       };
+    };
+
+    let cleanupNative: (() => void) | null = null;
+
+    if (!isDirectFile && !preferNativeHls) {
+      void loadHlsClass()
+        .then((HlsClass) => {
+          if (destroyed) return;
+          if (!HlsClass.isSupported()) {
+            if (video.canPlayType('application/vnd.apple.mpegurl')) {
+              cleanupNative = attachNativePlayback();
+            } else {
+              clearWatchdog();
+              clearStallTimer();
+              setLastErrorDetail('hls-unsupported');
+              setStatus('error');
+            }
+            return;
+          }
+
+          const lowTarget = dataSaver || qualityPreset === '280' || qualityPreset === '360' || qualityPreset === '480';
+          const hls = new HlsClass({
+            enableWorker: false,
+            lowLatencyMode: false,
+            startFragPrefetch: false,
+            capLevelToPlayerSize: qualityPreset === 'auto' && !dataSaver,
+            startLevel: 0,
+            abrEwmaDefaultEstimate: dataSaver ? 220000 : getInitialBandwidthEstimate(),
+            abrBandWidthFactor: 0.72,
+            abrBandWidthUpFactor: 0.55,
+            liveSyncDurationCount: 3,
+            liveMaxLatencyDurationCount: 8,
+            maxBufferLength: lowTarget ? 18 : 24,
+            maxMaxBufferLength: lowTarget ? 36 : 48,
+            backBufferLength: 6,
+            maxBufferHole: 1.0,
+            highBufferWatchdogPeriod: 3,
+            nudgeMaxRetry: 8,
+            nudgeOffset: 0.25,
+            manifestLoadingTimeOut: 9000,
+            manifestLoadingMaxRetry: 2,
+            manifestLoadingRetryDelay: 400,
+            levelLoadingTimeOut: 9000,
+            levelLoadingMaxRetry: 2,
+            levelLoadingRetryDelay: 400,
+            fragLoadingTimeOut: 15000,
+            fragLoadingMaxRetry: 3,
+            fragLoadingRetryDelay: 500,
+            xhrSetup: (xhr, url) => {
+              if (url.includes('/api/stream-proxy') && authToken) {
+                xhr.setRequestHeader('Authorization', `Bearer ${authToken}`);
+              }
+            },
+          });
+          hlsRef.current = hls;
+
+          hls.loadSource(src);
+          hls.attachMedia(video);
+
+          hls.on(HlsClass.Events.MANIFEST_PARSED, (_event, data) => {
+            if (destroyed) return;
+            lastProgressAtRef.current = Date.now();
+            armStartupWatchdog(14000);
+            const levels: QualityOption[] = data.levels
+              .map((lvl, idx) => ({
+                index: idx,
+                height: lvl.height || 0,
+                bitrate: lvl.bitrate || 0,
+                label: lvl.height ? `${lvl.height}p` : `${Math.round((lvl.bitrate || 0) / 1000)}k`,
+              }))
+              .sort((a, b) => (a.height || a.bitrate) - (b.height || b.bitrate));
+            setQualities(levels);
+            applyQualityPreset(hls, qualityPreset, levels, dataSaver);
+            if (levels.length === 1 && levels[0].height > 0) {
+              setActiveResolution(`${levels[0].height}p`);
+            }
+            void attemptPlay(video);
+          });
+
+          hls.on(HlsClass.Events.FRAG_LOADED, () => {
+            if (destroyed) return;
+            lastProgressAtRef.current = Date.now();
+            if (!firstFrameDecodedRef.current) {
+              armStartupWatchdog(10000);
+            } else {
+              setIsBuffering(false);
+            }
+          });
+
+          hls.on(HlsClass.Events.LEVEL_SWITCHED, (_event, data) => {
+            if (destroyed) return;
+            const lvl = hls.levels[data.level];
+            if (lvl?.height) {
+              setActiveResolution(`${lvl.height}p`);
+            }
+          });
+
+          hls.on(HlsClass.Events.ERROR, (_event, data) => {
+            if (destroyed) return;
+            if (data.response?.code === 401 && String(data.response?.url ?? '').includes('/api/stream-proxy')) {
+              clearWatchdog();
+              clearStallTimer();
+              hls.destroy();
+              hlsRef.current = null;
+              onSessionExpired();
+              return;
+            }
+            if (!data.fatal && data.details === HlsClass.ErrorDetails.BUFFER_STALLED_ERROR) {
+              if (firstFrameDecodedRef.current) {
+                setIsBuffering(true);
+                scheduleStallRecovery();
+              }
+              return;
+            }
+            const httpCode = data.response?.code ? ` HTTP ${data.response.code}` : '';
+            if (!data.fatal) {
+              if (
+                data.details === HlsClass.ErrorDetails.BUFFER_APPEND_ERROR ||
+                data.details === HlsClass.ErrorDetails.FRAG_PARSING_ERROR ||
+                data.details === HlsClass.ErrorDetails.FRAG_LOAD_ERROR ||
+                data.details === HlsClass.ErrorDetails.FRAG_LOAD_TIMEOUT
+              ) {
+                recordError(`${data.details}${httpCode}`);
+              }
+              return;
+            }
+            if (data.fatal) {
+              recordError(`${data.type}:${data.details}${httpCode}`);
+              if (data.type === HlsClass.ErrorTypes.NETWORK_ERROR) {
+                const respCode = data.response?.code ?? 0;
+                const immediateFailover =
+                  respCode === 0 ||
+                  respCode === 403 ||
+                  respCode === 404 ||
+                  respCode === 410 ||
+                  respCode === 429 ||
+                  respCode === 451;
+                const maxRetries = useProxy ? 1 : 0;
+                if (!immediateFailover && networkRetryCount < maxRetries) {
+                  networkRetryCount += 1;
+                  setTimeout(() => {
+                    if (!destroyed) hls.startLoad();
+                  }, 500);
+                  return;
+                }
+                if (!useProxy) {
+                  clearWatchdog();
+                  clearStallTimer();
+                  hls.destroy();
+                  hlsRef.current = null;
+                  setUseProxy(true);
+                  return;
+                }
+              }
+              if (data.type === HlsClass.ErrorTypes.MEDIA_ERROR && mediaRetryCount < 3) {
+                mediaRetryCount += 1;
+                if (mediaRetryCount === 2) {
+                  hls.swapAudioCodec();
+                }
+                hls.recoverMediaError();
+                return;
+              }
+              clearWatchdog();
+              clearStallTimer();
+              hls.destroy();
+              hlsRef.current = null;
+              handleFailure(`${data.type}:${data.details}${httpCode}`);
+            }
+          });
+        })
+        .catch(() => {
+          if (destroyed) return;
+          if (video.canPlayType('application/vnd.apple.mpegurl')) {
+            cleanupNative = attachNativePlayback();
+          } else {
+            handleFailure('hls-load-error');
+          }
+        });
+    } else if (video.canPlayType('application/vnd.apple.mpegurl') || isDirectFile) {
+      cleanupNative = attachNativePlayback();
     } else {
       clearWatchdog();
       clearStallTimer();
@@ -920,6 +979,10 @@ export function VideoPlayer({
       destroyed = true;
       clearWatchdog();
       clearStallTimer();
+      if (cleanupNative) {
+        cleanupNative();
+        cleanupNative = null;
+      }
       if (hlsRef.current) {
         hlsRef.current.destroy();
         hlsRef.current = null;
@@ -1694,7 +1757,7 @@ export function VideoPlayer({
 
         {/* Always-Visible Free Trial Countdown Badge (visible even when controls hide & in fullscreen) */}
         {authSession?.role === 'trial' && !digitBuffer && (() => {
-          const clamped = Math.max(0, Math.round(trialRemainingSec));
+          const clamped = Math.max(0, Math.round(localTrialRemainingSec));
           const mins = Math.floor(clamped / 60);
           const secs = clamped % 60;
           const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
@@ -1927,7 +1990,7 @@ export function VideoPlayer({
 
       {/* Prominent Live Free Trial Countdown Strip Directly Below Player */}
       {authSession?.role === 'trial' && (() => {
-        const clamped = Math.max(0, Math.round(trialRemainingSec));
+        const clamped = Math.max(0, Math.round(localTrialRemainingSec));
         const totalSec = Math.max(60, Math.round(trialTotalMinutes * 60));
         const mins = Math.floor(clamped / 60);
         const secs = clamped % 60;

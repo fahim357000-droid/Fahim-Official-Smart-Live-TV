@@ -138,11 +138,6 @@ html[data-font-scale="xlarge"] {
   text-wrap: balance;
 }
 
-.channel-card-cv {
-  content-visibility: auto;
-  contain-intrinsic-size: 82px;
-}
-
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

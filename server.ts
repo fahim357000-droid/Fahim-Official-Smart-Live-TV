@@ -7,6 +7,7 @@ import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
+import compression from 'compression';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { VERIFIED_PRIORITY_CHANNELS } from './src/config/fallbackChannels.ts';
@@ -1450,6 +1451,21 @@ function rewriteM3u8Manifest(
 async function createApp() {
   const app = express();
   app.set('trust proxy', 1);
+  app.use(
+    compression({
+      threshold: 1024,
+      filter: (req, res) => {
+        if (
+          req.path.startsWith('/api/stream-proxy') ||
+          req.path.startsWith('/api/logo-proxy') ||
+          req.headers['x-no-compression']
+        ) {
+          return false;
+        }
+        return compression.filter(req, res);
+      },
+    }),
+  );
   // Higher JSON body limit only for authenticated admin restore & settings (base64 logo / full snapshot)
   app.use('/api/admin/cloud-restore', express.json({ limit: '2mb' }));
   app.use('/api/admin/settings', express.json({ limit: '1mb' }));

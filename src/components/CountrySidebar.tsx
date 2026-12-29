@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Globe, Search, X } from 'lucide-react';
 import { TRANSLATIONS, type Lang } from '../i18n/translations.ts';
 import type { CountrySummary } from '../types/tv.ts';
@@ -13,7 +13,7 @@ interface CountrySidebarProps {
   onCloseMobile: () => void;
 }
 
-export function CountrySidebar({
+export const CountrySidebar = memo(function CountrySidebar({
   countries,
   selectedCountry,
   totalChannels,
@@ -123,7 +123,7 @@ export function CountrySidebar({
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/78"
             onClick={onCloseMobile}
             aria-hidden="true"
           />
@@ -132,4 +132,4 @@ export function CountrySidebar({
       )}
     </>
   );
-}
+});

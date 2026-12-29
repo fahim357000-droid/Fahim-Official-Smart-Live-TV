@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Mail, MessageCircle, Shield } from 'lucide-react';
 import {
   APP_CONFIG,
@@ -13,7 +14,7 @@ interface SupportSectionProps {
   onOpenAdmin: () => void;
 }
 
-export function SupportSection({ lang, onOpenPlans, onOpenAdmin }: SupportSectionProps) {
+export const SupportSection = memo(function SupportSection({ lang, onOpenPlans, onOpenAdmin }: SupportSectionProps) {
   const t = TRANSLATIONS[lang];
   const waHref = buildWhatsappUrl(
     lang === 'bn'
@@ -55,7 +56,7 @@ export function SupportSection({ lang, onOpenPlans, onOpenAdmin }: SupportSectio
                   key={plan.id}
                   type="button"
                   onClick={onOpenPlans}
-                  className={`rounded-xl bg-gradient-to-br border p-3 text-left transition-all ${cardGrads[idx % cardGrads.length]}`}
+                  className={`rounded-xl bg-gradient-to-br border p-3 text-left transition-colors ${cardGrads[idx % cardGrads.length]}`}
                 >
                   <p className="text-xs font-medium text-slate-200">
                     {lang === 'bn' ? plan.labelBn : plan.labelEn}
@@ -72,7 +73,7 @@ export function SupportSection({ lang, onOpenPlans, onOpenAdmin }: SupportSectio
           <button
             type="button"
             onClick={onOpenPlans}
-            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 text-sm font-bold transition-all whitespace-nowrap shadow-md"
+            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 text-sm font-bold transition-colors whitespace-nowrap shadow-md"
           >
             {t.viewPlans}
           </button>
@@ -136,4 +137,4 @@ export function SupportSection({ lang, onOpenPlans, onOpenAdmin }: SupportSectio
       </div>
     </section>
   );
-}
+});

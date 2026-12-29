@@ -9,7 +9,7 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 export const BOOTSTRAP_ADMIN_EMAILS = [
@@ -232,18 +232,4 @@ export async function getFreshIdToken(forceRefresh = false): Promise<string | nu
       return null;
     }
   }
-}
-
-async function testConnection() {
-  try {
-    await getDocFromServer(doc(db, 'appConfig', 'settings'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
-  }
-}
-
-if (typeof window !== 'undefined') {
-  void testConnection();
 }

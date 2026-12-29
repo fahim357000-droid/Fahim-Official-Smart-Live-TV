@@ -16,7 +16,7 @@ export default defineConfig(() => {
         manifest: {
           id: '/',
           name: 'Fahim Official Smart Live TV',
-          short_name: 'Fahim TV',
+          short_name: 'Fahim Official Smart Live TV',
           description:
             'Global live TV streaming app for Android, iPhone, PC, and Smart TV with adaptive quality.',
           theme_color: '#0B0D11',

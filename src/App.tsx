@@ -34,7 +34,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import floralFruitBg from './assets/images/floral_fruit_bg_lite.jpg';
+import floralFruitBg from './assets/images/floral_fruit_bg_fast.webp';
 import { ChannelLogo } from './components/ChannelLogo.tsx';
 import { CountrySidebar } from './components/CountrySidebar.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
@@ -67,15 +67,6 @@ import {
   saveAuthToken,
   saveDeviceMac,
 } from './utils/deviceId.ts';
-import { onAuthStateChanged } from 'firebase/auth';
-import {
-  auth,
-  getFreshIdToken,
-  isVerifiedGoogleUser,
-  signOutCloudAdmin,
-  waitForAuthReady,
-} from './firebase.ts';
-import { loadPublicCloudConfig, subscribeToPublicSettings } from './utils/cloudSync.ts';
 import { VERIFIED_PRIORITY_CHANNELS } from './config/fallbackChannels.ts';
 
 const LS_FAVORITES = 'ssf_tv_favorites_v1';
@@ -83,6 +74,62 @@ const LS_RECENT = 'ssf_tv_recent_v1';
 const LS_CUSTOM = 'ssf_tv_custom_v1';
 const LS_LANG = 'ssf_tv_lang_v2';
 const LS_CHANNEL_ORDER = 'ssf_tv_channel_order_v1';
+const LS_ADMIN_HINT = 'ssf_tv_admin_hint_v1';
+
+function hasAdminHint(): boolean {
+  try {
+    return localStorage.getItem(LS_ADMIN_HINT) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setAdminHint(enabled: boolean): void {
+  try {
+    if (enabled) {
+      localStorage.setItem(LS_ADMIN_HINT, '1');
+    } else {
+      localStorage.removeItem(LS_ADMIN_HINT);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+type FirebaseBundle = {
+  auth: typeof import('./firebase.ts').auth;
+  getFreshIdToken: typeof import('./firebase.ts').getFreshIdToken;
+  isVerifiedGoogleUser: typeof import('./firebase.ts').isVerifiedGoogleUser;
+  signOutCloudAdmin: typeof import('./firebase.ts').signOutCloudAdmin;
+  waitForAuthReady: typeof import('./firebase.ts').waitForAuthReady;
+  onAuthStateChanged: typeof import('firebase/auth').onAuthStateChanged;
+};
+
+let firebaseBundlePromise: Promise<FirebaseBundle> | null = null;
+function loadFirebaseBundle(): Promise<FirebaseBundle> {
+  if (!firebaseBundlePromise) {
+    firebaseBundlePromise = Promise.all([
+      import('./firebase.ts'),
+      import('firebase/auth'),
+    ]).then(([fb, fbAuth]) => ({
+      auth: fb.auth,
+      getFreshIdToken: fb.getFreshIdToken,
+      isVerifiedGoogleUser: fb.isVerifiedGoogleUser,
+      signOutCloudAdmin: fb.signOutCloudAdmin,
+      waitForAuthReady: fb.waitForAuthReady,
+      onAuthStateChanged: fbAuth.onAuthStateChanged,
+    }));
+  }
+  return firebaseBundlePromise;
+}
+
+let cloudSyncPromise: Promise<typeof import('./utils/cloudSync.ts')> | null = null;
+function loadCloudSync() {
+  if (!cloudSyncPromise) {
+    cloudSyncPromise = import('./utils/cloudSync.ts');
+  }
+  return cloudSyncPromise;
+}
 
 function applyChannelOrder(list: TvChannel[], order: string[]): TvChannel[] {
   if (order.length === 0) return list;
@@ -147,6 +194,25 @@ function formatTrialCountdown(seconds: number): string {
   return `${mins}:${String(secs).padStart(2, '0')}`;
 }
 
+function TrialCountdownText({ label, expiresAt }: { label: string; expiresAt: number }) {
+  const [remainingSec, setRemainingSec] = useState(() =>
+    Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000)),
+  );
+  useEffect(() => {
+    const tick = () => {
+      setRemainingSec(Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000)));
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [expiresAt]);
+  return (
+    <span>
+      {label} · {formatTrialCountdown(remainingSec)}
+    </span>
+  );
+}
+
 export default function App() {
   const [lang, setLang] = useState<Lang>(() => {
     try {
@@ -168,7 +234,6 @@ export default function App() {
   const [startingTrial, setStartingTrial] = useState(false);
   const [trialError, setTrialError] = useState<string | null>(null);
   const [trialExpiredNotice, setTrialExpiredNotice] = useState(false);
-  const [trialRemainingSec, setTrialRemainingSec] = useState<number>(0);
 
   const [channels, setChannels] = useState<TvChannel[]>(() =>
     VERIFIED_PRIORITY_CHANNELS.map((c) => ({ ...c, streams: [] })),
@@ -248,7 +313,7 @@ export default function App() {
 
   const pwa = usePWAInstall();
 
-  const fetchAppSettings = useCallback(async () => {
+  const fetchAppSettings = useCallback(async (): Promise<boolean> => {
     try {
       const res = await fetch('/api/app-settings', { cache: 'no-store' });
       if (res.ok) {
@@ -257,27 +322,45 @@ export default function App() {
           ...data.settings,
           brandLogoUrl: resolveBrandLogoUrl(data.settings.brandLogoUrl),
         });
+        return true;
       }
+      return false;
     } catch {
-      // Ignore transient network errors
+      return false;
     }
   }, []);
 
   useEffect(() => {
-    void fetchAppSettings();
-    void loadPublicCloudConfig().then((cloud) => {
-      if (cloud.settings) {
-        setAppSettings((prev) => prev ?? cloud.settings);
-      }
-      if (cloud.channelOrder && cloud.channelOrder.length > 0) {
-        setChannelOrder((prev) => (prev.length > 0 ? prev : cloud.channelOrder!));
-      }
+    let active = true;
+    let unsubSettings: (() => void) | null = null;
+
+    void fetchAppSettings().then((loaded) => {
+      if (!active || loaded) return;
+      // Fallback to Firestore only when server settings endpoint is unavailable
+      void loadCloudSync()
+        .then((cs) => {
+          if (!active) return;
+          void cs.loadPublicCloudConfig().then((cloud) => {
+            if (!active) return;
+            if (cloud.settings) {
+              setAppSettings((prev) => prev ?? cloud.settings);
+            }
+            if (cloud.channelOrder && cloud.channelOrder.length > 0) {
+              setChannelOrder((prev) => (prev.length > 0 ? prev : cloud.channelOrder!));
+            }
+          });
+          unsubSettings = cs.subscribeToPublicSettings((liveSettings) => {
+            setAppSettings(liveSettings);
+          });
+        })
+        .catch(() => {
+          // Ignore optional cloud fallback failure
+        });
     });
-    const unsubSettings = subscribeToPublicSettings((liveSettings) => {
-      setAppSettings(liveSettings);
-    });
+
     return () => {
-      unsubSettings();
+      active = false;
+      unsubSettings?.();
     };
   }, [fetchAppSettings]);
 
@@ -397,9 +480,14 @@ export default function App() {
   const handleLogout = useCallback(() => {
     explicitLogoutRef.current = true;
     clearAuthToken();
-    void signOutCloudAdmin().catch(() => {
-      // Ignore sign-out errors
-    });
+    setAdminHint(false);
+    if (firebaseBundlePromise) {
+      void firebaseBundlePromise
+        .then((fb) => fb.signOutCloudAdmin())
+        .catch(() => {
+          // Ignore sign-out errors
+        });
+    }
     setAuthSession(null);
     setExpiredNotice(false);
     setTrialError(null);
@@ -412,18 +500,16 @@ export default function App() {
     if (session.token) {
       saveAuthToken(session.token);
     }
+    if (session.role === 'admin') {
+      setAdminHint(true);
+    }
     if (session.role === 'device' && session.deviceMac) {
       saveDeviceMac(session.deviceMac);
     }
     setAuthSession(session);
     setExpiredNotice(false);
     setTrialError(null);
-    if (session.role === 'trial') {
-      setTrialExpiredNotice(false);
-      setTrialRemainingSec(Math.max(0, Math.ceil((session.expiresAt - Date.now()) / 1000)));
-    } else {
-      setTrialExpiredNotice(false);
-    }
+    setTrialExpiredNotice(false);
   }, []);
 
   const refreshAdminSessionViaGoogle = useCallback(
@@ -433,6 +519,8 @@ export default function App() {
 
       const task = (async (): Promise<AuthSession | null> => {
         try {
+          const { waitForAuthReady, isVerifiedGoogleUser, getFreshIdToken } =
+            await loadFirebaseBundle();
           const user = await waitForAuthReady();
           if (explicitLogoutRef.current || !isVerifiedGoogleUser(user)) {
             lastGoogleRefreshOutcomeRef.current = 'no_user';
@@ -529,7 +617,7 @@ export default function App() {
     }
 
     // If an admin session hit 401 (e.g. server restarted after overnight idle), silently restore via persistent Google auth first
-    if (!explicitLogoutRef.current && (prevRole === 'admin' || isVerifiedGoogleUser(auth.currentUser))) {
+    if (!explicitLogoutRef.current && (prevRole === 'admin' || hasAdminHint() || firebaseBundlePromise)) {
       void refreshAdminSessionViaGoogle(true).then((restored) => {
         if (restored) return;
         // Keep current session untouched while offline or during transient cold-start/wake-up delays
@@ -630,11 +718,14 @@ export default function App() {
             const restoredAdmin = await refreshAdminSessionViaGoogle(true);
             if (restoredAdmin) return;
             // Preserve the saved token if Google verification only hit a transient/cold-start failure
-            if (
-              lastGoogleRefreshOutcomeRef.current === 'transient' ||
-              (isVerifiedGoogleUser(auth.currentUser) && lastGoogleRefreshOutcomeRef.current !== 'unauthorized')
-            ) {
+            if (lastGoogleRefreshOutcomeRef.current === 'transient') {
               return;
+            }
+            if (lastGoogleRefreshOutcomeRef.current !== 'unauthorized') {
+              const fb = await loadFirebaseBundle().catch(() => null);
+              if (fb && fb.isVerifiedGoogleUser(fb.auth.currentUser)) {
+                return;
+              }
             }
             clearAuthToken();
             tryManualMacUnlock();
@@ -648,14 +739,20 @@ export default function App() {
             }
           }
         } catch {
-          // Keep saved token on transient offline errors, still try persisted Google auth
-          await refreshAdminSessionViaGoogle(false);
+          // Keep saved token on transient offline errors, still try persisted Google auth if admin hint present
+          if (hasAdminHint()) {
+            await refreshAdminSessionViaGoogle(false);
+          }
           return;
         }
       }
 
-      const restoredAdmin = await refreshAdminSessionViaGoogle(false);
-      if (!restoredAdmin && lastGoogleRefreshOutcomeRef.current !== 'transient') {
+      if (hasAdminHint()) {
+        const restoredAdmin = await refreshAdminSessionViaGoogle(false);
+        if (!restoredAdmin && lastGoogleRefreshOutcomeRef.current !== 'transient') {
+          tryManualMacUnlock();
+        }
+      } else {
         tryManualMacUnlock();
       }
     };
@@ -663,17 +760,25 @@ export default function App() {
     void restoreSession();
   }, [authSession, handleAuthenticated, refreshAdminSessionViaGoogle]);
 
-  // Keep Admin Panel permanently signed in across browser restarts, tab sleep (30-60+ min), and server restarts
+  // Keep Admin Panel permanently signed in — only boots Firebase SDK when user is an admin or opened Admin Panel
+  const shouldActivateFirebaseWatch =
+    adminModalOpen || authSession?.role === 'admin' || hasAdminHint();
+
   useEffect(() => {
+    if (!shouldActivateFirebaseWatch) return;
+    let active = true;
+    let unsub: (() => void) | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
     const ensureAdminFresh = async (forceCheckMe = false) => {
-      if (explicitLogoutRef.current) return;
+      if (!active || explicitLogoutRef.current) return;
       const current = authSessionRef.current;
 
       if (!current || current.role !== 'admin') {
-        const user = await waitForAuthReady();
-        if (isVerifiedGoogleUser(user) && !explicitLogoutRef.current) {
+        const fb = await loadFirebaseBundle().catch(() => null);
+        if (!fb || !active) return;
+        const user = await fb.waitForAuthReady();
+        if (fb.isVerifiedGoogleUser(user) && !explicitLogoutRef.current) {
           const restored = await refreshAdminSessionViaGoogle(true);
           if (
             !restored &&
@@ -705,12 +810,19 @@ export default function App() {
       }
     };
 
-    const unsub = onAuthStateChanged(auth, (fbUser) => {
-      if (explicitLogoutRef.current) return;
-      if (!isVerifiedGoogleUser(fbUser)) return;
-      if (authSessionRef.current?.role === 'admin') return;
-      void ensureAdminFresh(false);
-    });
+    void loadFirebaseBundle()
+      .then((fb) => {
+        if (!active) return;
+        unsub = fb.onAuthStateChanged(fb.auth, (fbUser) => {
+          if (explicitLogoutRef.current) return;
+          if (!fb.isVerifiedGoogleUser(fbUser)) return;
+          if (authSessionRef.current?.role === 'admin') return;
+          void ensureAdminFresh(false);
+        });
+      })
+      .catch(() => {
+        // Ignore optional Firebase load error
+      });
 
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
@@ -729,14 +841,15 @@ export default function App() {
     }, 20 * 60 * 1000);
 
     return () => {
-      unsub();
+      active = false;
+      unsub?.();
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('focus', onFocusOrOnline);
       window.removeEventListener('online', onFocusOrOnline);
       window.clearInterval(keepAliveTimer);
       if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [refreshAdminSessionViaGoogle]);
+  }, [shouldActivateFirebaseWatch, refreshAdminSessionViaGoogle]);
 
   // Handle redirect return from official bKash Tokenized Checkout callback
   useEffect(() => {
@@ -783,24 +896,18 @@ export default function App() {
     }
   }, [handleAuthenticated]);
 
-  // Live 1-second countdown and automatic lock-out when the 5-minute free trial ends
+  // Single expiry timeout (instead of a 1-second full-App re-render interval) when trial ends
   useEffect(() => {
-    if (authSession?.role !== 'trial') {
-      setTrialRemainingSec(0);
+    if (authSession?.role !== 'trial') return;
+    const msLeft = authSession.expiresAt - Date.now();
+    if (msLeft <= 0) {
+      handleSessionExpired();
       return;
     }
-    const tick = () => {
-      const remaining = Math.ceil((authSession.expiresAt - Date.now()) / 1000);
-      if (remaining <= 0) {
-        setTrialRemainingSec(0);
-        handleSessionExpired();
-        return;
-      }
-      setTrialRemainingSec(remaining);
-    };
-    tick();
-    const timer = setInterval(tick, 1000);
-    return () => clearInterval(timer);
+    const timer = window.setTimeout(() => {
+      handleSessionExpired();
+    }, msLeft + 50);
+    return () => window.clearTimeout(timer);
   }, [authSession, handleSessionExpired]);
 
   // Periodically check live expiry/revocation for active subscribers and trusted devices
@@ -874,7 +981,7 @@ export default function App() {
       category: selectedCategory,
       q: debouncedSearch,
       page: String(page),
-      limit: '48',
+      limit: '24',
     });
 
     const headers: HeadersInit = authSession
@@ -1551,109 +1658,123 @@ export default function App() {
     appSettings?.bgColorHex && /^#[0-9a-fA-F]{6}$/.test(appSettings.bgColorHex),
   );
 
-  const renderNoticeSegments = (keyPrefix: string) => (
-    <span className="inline-flex items-center gap-2.5 pr-12 shrink-0">
-      <span className="text-amber-200">
-        {lang === 'bn'
-          ? '📺 সকল লাইভ প্রিমিয়াম চ্যানেল ও লাইভ খেলা দেখতে বিকাশে সেন্ড মানি করুন'
-          : '📺 Watch all live premium TV & sports — send money via bKash'}
-      </span>
-      <span className="text-amber-400" aria-hidden="true">✦</span>
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-pink-500/25 border border-pink-400/60 text-pink-100">
-        <span>{lang === 'bn' ? '💳 বিকাশ:' : '💳 bKash:'}</span>
-        <span className="font-mono font-extrabold text-pink-200 tracking-wide">{bkashNumber}</span>
-      </span>
-      <span className="text-emerald-400" aria-hidden="true">✦</span>
-      <span className="text-emerald-300">
-        {lang === 'bn'
-          ? '✅ পেমেন্ট শেষে ট্রানজেকশন আইডি দিয়ে সাথে সাথেই চালু করুন'
-          : '✅ Submit your Transaction ID for instant activation'}
-      </span>
-      <span className="text-lime-400" aria-hidden="true">✦</span>
-      <span className="inline-flex items-center gap-1 text-lime-200">
-        <span>💬 WhatsApp:</span>
-        <span className="font-mono font-bold text-white">{bkashNumber}</span>
-      </span>
-      <span className="text-sky-400" aria-hidden="true">✦</span>
-      <span className="inline-flex items-center gap-1 text-sky-300">
-        <span>{lang === 'bn' ? '📞 হেল্পলাইন:' : '📞 Helpline:'}</span>
-        <span className="font-mono font-bold text-sky-100">+8809611290610</span>
-      </span>
-      <span className="text-violet-400" aria-hidden="true">✦</span>
-      <span className="text-violet-200">
-        {lang === 'bn'
-          ? '🌍 দেশ-বিদেশের ১০,০০০+ লাইভ টিভি চ্যানেল উপভোগ করুন'
-          : '🌍 Enjoy 10,000+ live TV channels worldwide'}
-      </span>
-      {cleanCustomAnnouncement && (
-        <>
-          <span className="text-yellow-400" aria-hidden="true">✦</span>
-          <span className="text-yellow-200" key={`${keyPrefix}-custom`}>
-            ✨ {cleanCustomAnnouncement}
-          </span>
-        </>
-      )}
-    </span>
-  );
-
-  const noticeTickerSlot = (
-    <div
-      className="rounded-xl bg-gradient-to-r from-pink-500 via-amber-400 to-emerald-400 p-[1.5px] shadow-lg"
-      role="region"
-      aria-label={lang === 'bn' ? 'প্রিমিয়াম নোটিশ' : 'Premium Notice'}
-    >
-      <div className="rounded-[10.5px] bg-gradient-to-r from-[#281136] via-[#111f3f] to-[#0e2a30] flex items-center gap-2 px-2 py-1.5 sm:px-2.5 sm:py-2 overflow-hidden">
-        {/* Vibrant Pinned Notice Badge */}
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 text-white text-[10px] sm:text-xs font-extrabold tracking-wide shrink-0 shadow-md">
-          <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" aria-hidden="true" />
-          <Megaphone className="w-3.5 h-3.5 shrink-0" />
-          <span>{lang === 'bn' ? 'নোটিশ' : 'NOTICE'}</span>
+  const noticeTickerSlot = useMemo(() => {
+    const renderNoticeSegments = (keyPrefix: string) => (
+      <span className="inline-flex items-center gap-2.5 pr-12 shrink-0">
+        <span className="text-amber-200">
+          {lang === 'bn'
+            ? '📺 সকল লাইভ প্রিমিয়াম চ্যানেল ও লাইভ খেলা দেখতে বিকাশে সেন্ড মানি করুন'
+            : '📺 Watch all live premium TV & sports — send money via bKash'}
         </span>
-
-        {/* Colorful Smooth Scrolling Marquee Text */}
-        <div className="notice-marquee-wrapper flex-1 min-w-0">
-          <div className="notice-marquee-track text-xs sm:text-[13px] font-bold">
-            {renderNoticeSegments('a')}
-            <span aria-hidden="true" className="inline-flex shrink-0">
-              {renderNoticeSegments('b')}
+        <span className="text-amber-400" aria-hidden="true">✦</span>
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-pink-500/25 border border-pink-400/60 text-pink-100">
+          <span>{lang === 'bn' ? '💳 বিকাশ:' : '💳 bKash:'}</span>
+          <span className="font-mono font-extrabold text-pink-200 tracking-wide">{bkashNumber}</span>
+        </span>
+        <span className="text-emerald-400" aria-hidden="true">✦</span>
+        <span className="text-emerald-300">
+          {lang === 'bn'
+            ? '✅ পেমেন্ট শেষে ট্রানজেকশন আইডি দিয়ে সাথে সাথেই চালু করুন'
+            : '✅ Submit your Transaction ID for instant activation'}
+        </span>
+        <span className="text-lime-400" aria-hidden="true">✦</span>
+        <span className="inline-flex items-center gap-1 text-lime-200">
+          <span>💬 WhatsApp:</span>
+          <span className="font-mono font-bold text-white">{bkashNumber}</span>
+        </span>
+        <span className="text-sky-400" aria-hidden="true">✦</span>
+        <span className="inline-flex items-center gap-1 text-sky-300">
+          <span>{lang === 'bn' ? '📞 হেল্পলাইন:' : '📞 Helpline:'}</span>
+          <span className="font-mono font-bold text-sky-100">+8809611290610</span>
+        </span>
+        <span className="text-violet-400" aria-hidden="true">✦</span>
+        <span className="text-violet-200">
+          {lang === 'bn'
+            ? '🌍 দেশ-বিদেশের ১০,০০০+ লাইভ টিভি চ্যানেল উপভোগ করুন'
+            : '🌍 Enjoy 10,000+ live TV channels worldwide'}
+        </span>
+        {cleanCustomAnnouncement && (
+          <>
+            <span className="text-yellow-400" aria-hidden="true">✦</span>
+            <span className="text-yellow-200" key={`${keyPrefix}-custom`}>
+              ✨ {cleanCustomAnnouncement}
             </span>
+          </>
+        )}
+      </span>
+    );
+
+    return (
+      <div
+        className="rounded-xl bg-gradient-to-r from-pink-500 via-amber-400 to-emerald-400 p-[1.5px] shadow-lg"
+        role="region"
+        aria-label={lang === 'bn' ? 'প্রিমিয়াম নোটিশ' : 'Premium Notice'}
+      >
+        <div className="rounded-[10.5px] bg-gradient-to-r from-[#281136] via-[#111f3f] to-[#0e2a30] flex items-center gap-2 px-2 py-1.5 sm:px-2.5 sm:py-2 overflow-hidden">
+          {/* Vibrant Pinned Notice Badge (single marquee animation only for smooth Android frames) */}
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 text-white text-[10px] sm:text-xs font-extrabold tracking-wide shrink-0 shadow-md">
+            <span className="w-1.5 h-1.5 rounded-full bg-white" aria-hidden="true" />
+            <Megaphone className="w-3.5 h-3.5 shrink-0" />
+            <span>{lang === 'bn' ? 'নোটিশ' : 'NOTICE'}</span>
+          </span>
+
+          {/* Colorful Smooth Scrolling Marquee Text */}
+          <div className="notice-marquee-wrapper flex-1 min-w-0">
+            <div className="notice-marquee-track text-xs sm:text-[13px] font-bold">
+              {renderNoticeSegments('a')}
+              <span aria-hidden="true" className="inline-flex shrink-0">
+                {renderNoticeSegments('b')}
+              </span>
+            </div>
+          </div>
+
+          {/* Vibrant Pinned Quick Contact Icons */}
+          <div className="flex items-center gap-1 shrink-0">
+            <a
+              href={buildWhatsappUrl(
+                lang === 'bn'
+                  ? `আসসালামু আলাইকুম, বিকাশ (${bkashNumber}) পেমেন্ট ও সাবস্ক্রিপশন সম্পর্কে জানতে চাই।`
+                  : `Hello, I need help with bKash (${bkashNumber}) subscription activation.`,
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="WhatsApp"
+              title={`WhatsApp (${bkashNumber})`}
+              className="w-7 h-7 rounded-lg bg-gradient-to-br from-emerald-400 to-green-600 hover:from-emerald-300 hover:to-green-500 text-white flex items-center justify-center shadow-sm transition-colors"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+            </a>
+            <a
+              href="tel:+8809611290610"
+              aria-label={lang === 'bn' ? 'কল করুন' : 'Call'}
+              title="+8809611290610"
+              className="w-7 h-7 rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 hover:from-sky-300 hover:to-blue-500 text-white flex items-center justify-center shadow-sm transition-colors"
+            >
+              <Phone className="w-3.5 h-3.5" />
+            </a>
           </div>
         </div>
-
-        {/* Vibrant Pinned Quick Contact Icons */}
-        <div className="flex items-center gap-1 shrink-0">
-          <a
-            href={buildWhatsappUrl(
-              lang === 'bn'
-                ? `আসসালামু আলাইকুম, বিকাশ (${bkashNumber}) পেমেন্ট ও সাবস্ক্রিপশন সম্পর্কে জানতে চাই।`
-                : `Hello, I need help with bKash (${bkashNumber}) subscription activation.`,
-            )}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="WhatsApp"
-            title={`WhatsApp (${bkashNumber})`}
-            className="w-7 h-7 rounded-lg bg-gradient-to-br from-emerald-400 to-green-600 hover:from-emerald-300 hover:to-green-500 text-white flex items-center justify-center shadow-sm transition-colors"
-          >
-            <MessageCircle className="w-3.5 h-3.5" />
-          </a>
-          <a
-            href="tel:+8809611290610"
-            aria-label={lang === 'bn' ? 'কল করুন' : 'Call'}
-            title="+8809611290610"
-            className="w-7 h-7 rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 hover:from-sky-300 hover:to-blue-500 text-white flex items-center justify-center shadow-sm transition-colors"
-          >
-            <Phone className="w-3.5 h-3.5" />
-          </a>
-        </div>
       </div>
-    </div>
-  );
+    );
+  }, [lang, bkashNumber, cleanCustomAnnouncement]);
+
+  const handleSelectCountry = useCallback((code: string) => {
+    setViewMode('catalog');
+    setSelectedCountry(code);
+    setPage(1);
+  }, []);
+  const handleCloseMobileSidebar = useCallback(() => setMobileSidebarOpen(false), []);
+  const handleOpenPlans = useCallback(() => setSubModalOpen(true), []);
+  const handleOpenAdmin = useCallback(() => setAdminModalOpen(true), []);
 
   return (
     <div className="relative min-h-screen app-shell-bg text-slate-100 flex flex-col overflow-x-clip">
-      {/* Classic Bright Floral & Fruit Ambient Backdrop (optimized GPU layer) */}
+      {/* Classic Bright Floral & Fruit Ambient Backdrop (strictly contained compositor layer) */}
       {!hasCustomSolidBg && (
-        <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
+        <div
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden [contain:strict]"
+          aria-hidden="true"
+        >
           <img
             src={floralFruitBg}
             alt=""
@@ -1783,14 +1904,10 @@ export default function App() {
           countries={countries}
           selectedCountry={selectedCountry}
           totalChannels={totalCatalogChannels}
-          onSelectCountry={(code) => {
-            setViewMode('catalog');
-            setSelectedCountry(code);
-            setPage(1);
-          }}
+          onSelectCountry={handleSelectCountry}
           lang={lang}
           mobileOpen={mobileSidebarOpen}
-          onCloseMobile={() => setMobileSidebarOpen(false)}
+          onCloseMobile={handleCloseMobileSidebar}
         />
 
         <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 pt-0 sm:pt-4 pb-12 max-w-[1440px] mx-auto w-full">
@@ -1815,7 +1932,6 @@ export default function App() {
             startingTrial={startingTrial}
             trialError={trialError}
             trialExpired={trialExpiredNotice}
-            trialRemainingSec={trialRemainingSec}
             trialTotalMinutes={appSettings?.trialMinutes ?? 5}
             brandName={brandName}
             brandLogoUrl={brandLogoUrl}
@@ -1844,9 +1960,7 @@ export default function App() {
               ) : authSession?.role === 'trial' ? (
                 <span className="inline-flex items-center gap-1.5 text-amber-200 font-semibold tabular-nums">
                   <Clock className="w-4 h-4 shrink-0" />
-                  <span>
-                    {t.trialActiveLabel} · {formatTrialCountdown(trialRemainingSec)}
-                  </span>
+                  <TrialCountdownText label={t.trialActiveLabel} expiresAt={authSession.expiresAt} />
                 </span>
               ) : authSession?.role === 'subscriber' ? (
                 <span className="inline-flex items-center gap-1.5 text-emerald-300 font-semibold tabular-nums">
@@ -1938,14 +2052,14 @@ export default function App() {
             <div className="flex items-center justify-between gap-2 mb-2.5">
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-sm" aria-hidden="true" />
-                <h2 className="font-display text-sm sm:text-base font-extrabold tracking-wide uppercase text-white drop-shadow">
+                <h2 className="font-display text-sm sm:text-base font-extrabold tracking-wide uppercase text-white">
                   {lang === 'bn' ? 'অল-ইন-ওয়ান লাইভ হাব' : 'ALL-IN-ONE LIVE HUB'}
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={scrollToDirectory}
-                className="text-xs font-semibold text-amber-300 hover:text-amber-200 drop-shadow whitespace-nowrap"
+                className="text-xs font-semibold text-amber-300 hover:text-amber-200 whitespace-nowrap"
               >
                 {lang === 'bn' ? 'চ্যানেল তালিকা ↓' : 'Browse List ↓'}
               </button>
@@ -1972,7 +2086,7 @@ export default function App() {
                         scrollToDirectory();
                       }
                     }}
-                    className={`rounded-2xl border p-2.5 sm:p-4 text-left flex flex-col justify-between gap-2.5 bg-gradient-to-br transition-all shadow-lg ${
+                    className={`rounded-2xl border p-2.5 sm:p-4 text-left flex flex-col justify-between gap-2.5 bg-gradient-to-br transition-colors shadow-lg ${
                       active ? item.activeClass : item.idleClass
                     }`}
                   >
@@ -2021,7 +2135,7 @@ export default function App() {
                       selectHub(item.id);
                       scrollToDirectory();
                     }}
-                    className={`rounded-2xl border px-2 py-2.5 flex flex-col items-center justify-center gap-1.5 text-center transition-all shadow-md ${
+                    className={`rounded-2xl border px-2 py-2.5 flex flex-col items-center justify-center gap-1.5 text-center transition-colors shadow-md ${
                       active
                         ? item.activeRing
                         : 'bg-[#101624]/82 hover:bg-[#192238]/92 border-white/12 text-slate-100'
@@ -2479,7 +2593,7 @@ export default function App() {
                           selectChannel(channel);
                         }
                       }}
-                      className={`channel-card-cv rounded-xl p-3 border flex items-center justify-between gap-2.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                      className={`rounded-xl p-3 border flex items-center justify-between gap-2.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                         isPlaying
                           ? 'bg-amber-500/12 border-amber-400/70'
                           : 'bg-[#11151E]/95 hover:bg-[#192030] border-white/10 hover:border-amber-400/35'
@@ -2531,8 +2645,8 @@ export default function App() {
           {/* Subscription Pricing & Support Contact Section */}
           <SupportSection
             lang={lang}
-            onOpenPlans={() => openSubscribe('plans')}
-            onOpenAdmin={() => setAdminModalOpen(true)}
+            onOpenPlans={handleOpenPlans}
+            onOpenAdmin={handleOpenAdmin}
           />
 
           {/* Minimal Footer */}
