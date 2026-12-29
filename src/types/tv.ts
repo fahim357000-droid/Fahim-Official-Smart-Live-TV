@@ -175,3 +175,41 @@ export interface AdminAssistantResponse {
   actions: AdminAssistantAction[];
   refreshScopes: Array<'admin' | 'catalog' | 'settings'>;
 }
+
+export type SportKind = 'cricket' | 'football' | 'basketball';
+export type MatchState = 'live' | 'upcoming' | 'recent';
+
+export interface SportsTeam {
+  name: string;
+  shortName: string;
+  logo: string | null;
+  score: string;
+}
+
+export interface SportsFixture {
+  id: string;
+  sport: SportKind;
+  league: string;
+  title: string;
+  state: MatchState;
+  statusDetail: string;
+  summary: string;
+  startTime: string;
+  homeTeam: SportsTeam;
+  awayTeam: SportsTeam;
+}
+
+export interface SportsFixturesResponse {
+  fixtures: SportsFixture[];
+  counts: {
+    all: number;
+    live: number;
+    upcoming: number;
+    recent: number;
+    cricket: number;
+    football: number;
+    basketball: number;
+  };
+  updatedAt: number;
+}
+

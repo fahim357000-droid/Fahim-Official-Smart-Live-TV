@@ -1145,8 +1145,16 @@ async function loadGlobalCatalog(): Promise<CatalogCache> {
 
     const channelMap = new Map<string, TvChannel>();
 
+    const LOGO_ID_ALIASES = new Map<string, string>([
+      ['News24BD.bd', 'News24.bd'],
+    ]);
+
     for (const verified of VERIFIED_PRIORITY_CHANNELS) {
-      const logo = logoLookup.get(verified.id) ?? verified.logo;
+      const aliasId = LOGO_ID_ALIASES.get(verified.id);
+      const isPermanentLocalLogo = Boolean(verified.logo && verified.logo.startsWith('/'));
+      const logo = isPermanentLocalLogo
+        ? verified.logo
+        : (logoLookup.get(verified.id) ?? (aliasId ? logoLookup.get(aliasId) : undefined) ?? verified.logo);
       const directStreams = verified.streams.filter(
         (f) => f.url.startsWith('https://') || f.url.startsWith('http://'),
       );
@@ -1154,7 +1162,7 @@ async function loadGlobalCatalog(): Promise<CatalogCache> {
       channelMap.set(verified.id, {
         ...verified,
         logo,
-        streams: directStreams,
+        streams: [...directStreams],
       });
     }
 
@@ -1172,6 +1180,8 @@ async function loadGlobalCatalog(): Promise<CatalogCache> {
       'Travelxp.in',
       'ZBBhakti.in',
       'ZBCartoon.in',
+      'NANTV.bd',
+      'MatribhumiTV.bd',
     ]);
 
     for (const s of streams) {
@@ -1198,8 +1208,11 @@ async function loadGlobalCatalog(): Promise<CatalogCache> {
 
       const existing = channelMap.get(meta.id);
       if (existing) {
-        if (!existing.isFeatured && !existing.streams.some((f) => f.url === feed.url)) {
-          existing.streams.push(feed);
+        // Keep verified priority feeds first, and append unique backups (HTTPS sorted before HTTP) so failover works
+        if (!existing.streams.some((f) => f.url === feed.url)) {
+          if (!existing.isFeatured || existing.streams.length < 6) {
+            existing.streams.push(feed);
+          }
         }
       } else {
         const countryInfo = countryLookup.get(meta.country);
@@ -3298,6 +3311,219 @@ res.json(bundle);
 
   // --- Channel Catalog & Protected Streaming Routes ---
 
+  // --- Cached Live & Upcoming Sports Fixtures Route (ESPN public feeds, zero API keys) ---
+  interface CachedFixturesPayload {
+    fixtures: Array<{
+      id: string;
+      sport: 'cricket' | 'football' | 'basketball';
+      league: string;
+      title: string;
+      state: 'live' | 'upcoming' | 'recent';
+      statusDetail: string;
+      summary: string;
+      startTime: string;
+      homeTeam: { name: string; shortName: string; logo: string | null; score: string };
+      awayTeam: { name: string; shortName: string; logo: string | null; score: string };
+    }>;
+    counts: {
+      all: number;
+      live: number;
+      upcoming: number;
+      recent: number;
+      cricket: number;
+      football: number;
+      basketball: number;
+    };
+    updatedAt: number;
+  }
+
+  let sportsFixturesCache: CachedFixturesPayload | null = null;
+  let sportsFixturesPromise: Promise<CachedFixturesPayload> | null = null;
+  const SPORTS_CACHE_TTL_MS = 90 * 1000;
+
+  const parseEspnEvent = (
+    ev: Record<string, unknown>,
+    sport: 'cricket' | 'football' | 'basketball',
+    fallbackLeague: string,
+  ): CachedFixturesPayload['fixtures'][number] | null => {
+    const id = typeof ev.id === 'string' || typeof ev.id === 'number' ? String(ev.id) : '';
+    const date = typeof ev.date === 'string' ? ev.date : '';
+    const title = typeof ev.name === 'string' ? ev.name.trim() : '';
+    const competitions = Array.isArray(ev.competitions) ? (ev.competitions as Array<Record<string, unknown>>) : [];
+    const comp = competitions[0];
+    const competitors = comp && Array.isArray(comp.competitors) ? (comp.competitors as Array<Record<string, unknown>>) : [];
+    if (!id || competitors.length < 2) return null;
+
+    const toTeam = (c: Record<string, unknown>) => {
+      const team = (c.team ?? {}) as Record<string, unknown>;
+      const rawName = String(team.displayName || team.name || team.shortDisplayName || '').trim();
+      const rawAbbr = String(team.abbreviation || '').trim();
+      const rawLogo = typeof team.logo === 'string' && team.logo.startsWith('https://') ? team.logo : null;
+      const score = c.score !== undefined && c.score !== null ? String(c.score).trim() : '';
+      return {
+        name: rawName || rawAbbr || 'TBA',
+        shortName: rawAbbr || rawName.slice(0, 4).toUpperCase() || 'TBA',
+        logo: rawLogo,
+        score,
+      };
+    };
+
+    const homeTeam = toTeam(competitors[0]);
+    const awayTeam = toTeam(competitors[1]);
+    if (
+      (homeTeam.name === 'TBC' && awayTeam.name === 'TBC') ||
+      (!homeTeam.name && !awayTeam.name)
+    ) {
+      return null;
+    }
+
+    const statusObj = (ev.status ?? comp?.status ?? {}) as Record<string, unknown>;
+    const typeObj = (statusObj.type ?? {}) as Record<string, unknown>;
+    const rawState = String(typeObj.state || 'pre').toLowerCase();
+    const state: 'live' | 'upcoming' | 'recent' =
+      rawState === 'in' ? 'live' : rawState === 'post' ? 'recent' : 'upcoming';
+    const statusDetail = String(typeObj.shortDetail || typeObj.description || '').trim();
+    const summary = String((comp?.status as Record<string, unknown> | undefined)?.summary || '').trim();
+    const leagueObj = (comp?.league as Record<string, unknown> | undefined) ?? null;
+    const league = String(leagueObj?.name || ev.seasonSlug || fallbackLeague || sport.toUpperCase()).trim();
+
+    return {
+      id: `${sport}:${id}`,
+      sport,
+      league,
+      title: title || `${homeTeam.name} vs ${awayTeam.name}`,
+      state,
+      statusDetail,
+      summary,
+      startTime: date,
+      homeTeam,
+      awayTeam,
+    };
+  };
+
+  const fetchSportsFixturesFresh = async (): Promise<CachedFixturesPayload> => {
+    const fetchJsonSafe = async (url: string): Promise<Record<string, unknown> | null> => {
+      try {
+        const resp = await fetch(url, {
+          signal: AbortSignal.timeout(8000),
+          headers: { 'User-Agent': 'Mozilla/5.0' },
+        });
+        if (!resp.ok) return null;
+        return (await resp.json()) as Record<string, unknown>;
+      } catch {
+        return null;
+      }
+    };
+
+    const [cricketData, soccerAll, soccerEpl, soccerLaliga, soccerSeria, soccerUcl, nbaData] =
+      await Promise.all([
+        fetchJsonSafe('https://site.web.api.espn.com/apis/site/v2/sports/cricket/scorepanel'),
+        fetchJsonSafe('https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard'),
+        fetchJsonSafe('https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard'),
+        fetchJsonSafe('https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/scoreboard'),
+        fetchJsonSafe('https://site.api.espn.com/apis/site/v2/sports/soccer/ita.1/scoreboard'),
+        fetchJsonSafe('https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/scoreboard'),
+        fetchJsonSafe('https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard'),
+      ]);
+
+    const seen = new Set<string>();
+    const list: CachedFixturesPayload['fixtures'] = [];
+    const pushFixture = (item: CachedFixturesPayload['fixtures'][number] | null) => {
+      if (!item || seen.has(item.id)) return;
+      seen.add(item.id);
+      list.push(item);
+    };
+
+    // Parse Cricket scorepanel (grouped by series/league)
+    if (cricketData && Array.isArray(cricketData.scores)) {
+      for (const group of cricketData.scores as Array<Record<string, unknown>>) {
+        const leagues = Array.isArray(group.leagues) ? (group.leagues as Array<Record<string, unknown>>) : [];
+        const leagueName = String(leagues[0]?.name || 'Cricket').trim();
+        const events = Array.isArray(group.events) ? (group.events as Array<Record<string, unknown>>) : [];
+        for (const ev of events.slice(0, 8)) {
+          pushFixture(parseEspnEvent(ev, 'cricket', leagueName));
+        }
+      }
+    }
+
+    // Parse Football scoreboards
+    const soccerFeeds: Array<[Record<string, unknown> | null, string]> = [
+      [soccerEpl, 'English Premier League'],
+      [soccerLaliga, 'Spanish LALIGA'],
+      [soccerSeria, 'Italian Serie A'],
+      [soccerUcl, 'UEFA Champions League'],
+      [soccerAll, 'World Football'],
+    ];
+    for (const [data, defaultLeague] of soccerFeeds) {
+      if (!data || !Array.isArray(data.events)) continue;
+      const leagues = Array.isArray(data.leagues) ? (data.leagues as Array<Record<string, unknown>>) : [];
+      const leagueName = String(leagues[0]?.name || defaultLeague).trim();
+      for (const ev of (data.events as Array<Record<string, unknown>>).slice(0, 12)) {
+        pushFixture(parseEspnEvent(ev, 'football', leagueName));
+      }
+    }
+
+    // Parse Basketball NBA scoreboard
+    if (nbaData && Array.isArray(nbaData.events)) {
+      const leagues = Array.isArray(nbaData.leagues) ? (nbaData.leagues as Array<Record<string, unknown>>) : [];
+      const leagueName = String(leagues[0]?.name || 'NBA').trim();
+      for (const ev of (nbaData.events as Array<Record<string, unknown>>).slice(0, 12)) {
+        pushFixture(parseEspnEvent(ev, 'basketball', leagueName));
+      }
+    }
+
+    // Sort: Live first, then Upcoming (soonest first), then Recent (newest first)
+    const stateWeight = { live: 0, upcoming: 1, recent: 2 } as const;
+    list.sort((a, b) => {
+      if (stateWeight[a.state] !== stateWeight[b.state]) {
+        return stateWeight[a.state] - stateWeight[b.state];
+      }
+      const at = Date.parse(a.startTime) || 0;
+      const bt = Date.parse(b.startTime) || 0;
+      if (a.state === 'recent') return bt - at;
+      return at - bt;
+    });
+
+    const trimmed = list.slice(0, 80);
+    const counts = {
+      all: trimmed.length,
+      live: trimmed.filter((f) => f.state === 'live').length,
+      upcoming: trimmed.filter((f) => f.state === 'upcoming').length,
+      recent: trimmed.filter((f) => f.state === 'recent').length,
+      cricket: trimmed.filter((f) => f.sport === 'cricket').length,
+      football: trimmed.filter((f) => f.sport === 'football').length,
+      basketball: trimmed.filter((f) => f.sport === 'basketball').length,
+    };
+
+    const payload: CachedFixturesPayload = {
+      fixtures: trimmed,
+      counts,
+      updatedAt: Date.now(),
+    };
+    sportsFixturesCache = payload;
+    return payload;
+  };
+
+  app.get('/api/sports-fixtures', async (_req: Request, res: Response) => {
+    try {
+      if (sportsFixturesCache && Date.now() - sportsFixturesCache.updatedAt < SPORTS_CACHE_TTL_MS) {
+        res.setHeader('Cache-Control', 'public, max-age=60');
+        res.json(sportsFixturesCache);
+        return;
+      }
+      if (!sportsFixturesPromise) {
+        sportsFixturesPromise = fetchSportsFixturesFresh().finally(() => {
+          sportsFixturesPromise = null;
+        });
+      }
+      const payload = await sportsFixturesPromise;
+      res.setHeader('Cache-Control', 'public, max-age=60');
+      res.json(payload);
+    } catch {
+      res.status(502).json({ error: 'Unable to load sports fixtures' });
+    }
+  });
+
   app.get('/api/catalog', async (req: Request, res: Response) => {
     try {
       const catalog = await getCatalog();
@@ -3393,6 +3619,171 @@ res.json(bundle);
     }
   });
 
+  // --- SSRF-Safe Cached Channel Logo Proxy ---
+  const LOGO_CACHE_DIR = path.resolve(DATA_DIR, 'logo-cache');
+  const LOGO_MAX_BYTES = 2 * 1024 * 1024;
+  const LOGO_MEMORY_LIMIT = 500;
+  const ALLOWED_LOGO_TYPES = new Map<string, string>([
+    ['image/png', 'png'],
+    ['image/jpeg', 'jpg'],
+    ['image/jpg', 'jpg'],
+    ['image/webp', 'webp'],
+    ['image/gif', 'gif'],
+    ['image/x-icon', 'ico'],
+    ['image/vnd.microsoft.icon', 'ico'],
+    ['image/svg+xml', 'svg'],
+  ]);
+  const logoMemoryCache = new Map<string, { buf: Buffer; contentType: string; cachedAt: number }>();
+
+  const setLogoMemCache = (key: string, buf: Buffer, contentType: string) => {
+    if (logoMemoryCache.size >= LOGO_MEMORY_LIMIT) {
+      const oldestKey = logoMemoryCache.keys().next().value;
+      if (oldestKey) logoMemoryCache.delete(oldestKey);
+    }
+    logoMemoryCache.set(key, { buf, contentType, cachedAt: Date.now() });
+  };
+
+  app.get('/api/logo-proxy', async (req: Request, res: Response) => {
+    const rawUrl = String(req.query.url ?? '').trim();
+    if (!rawUrl || rawUrl.length > 1000) {
+      res.status(400).send('Missing or invalid url');
+      return;
+    }
+
+    try {
+      const validated = await validateExternalStreamUrl(rawUrl);
+      const cacheKey = crypto.createHash('sha256').update(validated.toString()).digest('hex');
+
+      const memHit = logoMemoryCache.get(cacheKey);
+      if (memHit) {
+        res.setHeader('Content-Type', memHit.contentType);
+        res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.send(memHit.buf);
+        return;
+      }
+
+      // Check safe disk cache inside DATA_DIR
+      const diskMetaPath = path.resolve(LOGO_CACHE_DIR, `${cacheKey}.json`);
+      const diskBinPath = path.resolve(LOGO_CACHE_DIR, `${cacheKey}.bin`);
+      if (
+        diskMetaPath.startsWith(LOGO_CACHE_DIR + path.sep) &&
+        diskBinPath.startsWith(LOGO_CACHE_DIR + path.sep)
+      ) {
+        try {
+          if (fs.existsSync(diskMetaPath) && fs.existsSync(diskBinPath)) {
+            const meta = JSON.parse(fs.readFileSync(diskMetaPath, 'utf8')) as { contentType?: string };
+            const ct = typeof meta.contentType === 'string' ? meta.contentType : 'image/png';
+            if (ALLOWED_LOGO_TYPES.has(ct)) {
+              const buf = fs.readFileSync(diskBinPath);
+              if (buf.length > 0 && buf.length <= LOGO_MAX_BYTES) {
+                setLogoMemCache(cacheKey, buf, ct);
+                res.setHeader('Content-Type', ct);
+                res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+                res.setHeader('X-Content-Type-Options', 'nosniff');
+                res.send(buf);
+                return;
+              }
+            }
+          }
+        } catch {
+          // Ignore corrupt disk cache entry and re-fetch
+        }
+      }
+
+      let currentUrl = validated.toString();
+      let upstream: globalThis.Response | null = null;
+      for (let hop = 0; hop <= 3; hop += 1) {
+        const resp = await fetch(currentUrl, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/147.0.0.0 Safari/537.36',
+            Accept: 'image/webp,image/png,image/jpeg,image/svg+xml,image/*,*/*;q=0.8',
+          },
+          redirect: 'manual',
+          signal: AbortSignal.timeout(8000),
+        });
+        if (resp.status >= 300 && resp.status < 400) {
+          const loc = resp.headers.get('location');
+          if (!loc || hop === 3) {
+            res.status(502).send('Too many redirects');
+            return;
+          }
+          const nextAbs = new URL(loc, currentUrl).toString();
+          const nextValidated = await validateExternalStreamUrl(nextAbs);
+          currentUrl = nextValidated.toString();
+          continue;
+        }
+        upstream = resp;
+        break;
+      }
+
+      if (!upstream || !upstream.ok) {
+        res.status(upstream?.status === 404 ? 404 : 502).send('Logo unavailable');
+        return;
+      }
+
+      const rawCt = (upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      let contentType = ALLOWED_LOGO_TYPES.has(rawCt) ? rawCt : '';
+      const declaredLen = Number(upstream.headers.get('content-length') || 0);
+      if (declaredLen > LOGO_MAX_BYTES) {
+        res.status(413).send('Logo too large');
+        return;
+      }
+
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      if (buf.length === 0 || buf.length > LOGO_MAX_BYTES) {
+        res.status(502).send('Invalid logo payload');
+        return;
+      }
+
+      if (!contentType) {
+        if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+          contentType = 'image/png';
+        } else if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+          contentType = 'image/jpeg';
+        } else if (buf.length >= 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') {
+          contentType = 'image/webp';
+        } else {
+          res.status(415).send('Unsupported logo format');
+          return;
+        }
+      }
+
+      // Hard-block SVG active script injection when proxying external SVGs
+      if (contentType === 'image/svg+xml') {
+        const textSample = buf.toString('utf8').toLowerCase();
+        if (textSample.includes('<script') || textSample.includes('onload=') || textSample.includes('javascript:')) {
+          res.status(403).send('Unsafe SVG blocked');
+          return;
+        }
+        res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'");
+      }
+
+      setLogoMemCache(cacheKey, buf, contentType);
+      try {
+        if (!fs.existsSync(LOGO_CACHE_DIR)) {
+          fs.mkdirSync(LOGO_CACHE_DIR, { recursive: true, mode: 0o700 });
+        }
+        if (
+          diskMetaPath.startsWith(LOGO_CACHE_DIR + path.sep) &&
+          diskBinPath.startsWith(LOGO_CACHE_DIR + path.sep)
+        ) {
+          fs.writeFileSync(diskBinPath, buf);
+          fs.writeFileSync(diskMetaPath, JSON.stringify({ contentType, cachedAt: Date.now() }), 'utf8');
+        }
+      } catch {
+        // Memory cache still active on read-only filesystems
+      }
+
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.send(buf);
+    } catch {
+      res.status(502).send('Logo proxy failed');
+    }
+  });
+
   app.get('/api/stream-proxy', requireAuthorizedViewer, async (req: AuthedRequest, res: Response) => {
     const rawUrl = String(req.query.url ?? '');
     const ua = req.query.ua ? String(req.query.ua) : null;
@@ -3438,32 +3829,44 @@ res.json(bundle);
             .replace(/[\r\n]+/g, ' ')
             .trim()
         : '';
-      const headers: Record<string, string> = {
-        'User-Agent':
-          sanitizedUa ||
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/147.0.0.0 Safari/537.36',
-        Accept: '*/*',
-      };
-      if (ref) {
-        const sanitizedRef = ref.replace(/[\r\n]+/g, '').trim();
-        if (sanitizedRef) {
-          headers.Referer = sanitizedRef;
+      const sanitizedRef = ref ? ref.replace(/[\r\n]+/g, '').trim() : '';
+
+      const buildUpstreamHeaders = (overrideUa?: string, includeRef = true): Record<string, string> => {
+        const hdrs: Record<string, string> = {
+          'User-Agent':
+            overrideUa ||
+            sanitizedUa ||
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/147.0.0.0 Safari/537.36',
+          Accept: '*/*',
+        };
+        if (includeRef && sanitizedRef) {
+          hdrs.Referer = sanitizedRef;
+          try {
+            hdrs.Origin = new URL(sanitizedRef).origin;
+          } catch {
+            // Ignore malformed referrer origin
+          }
         }
-      }
-      const rangeHeader = req.headers.range;
-      if (typeof rangeHeader === 'string' && rangeHeader.trim()) {
-        headers.Range = rangeHeader.trim();
-      }
+        const rangeHeader = req.headers.range;
+        if (typeof rangeHeader === 'string' && rangeHeader.trim()) {
+          hdrs.Range = rangeHeader.trim();
+        }
+        return hdrs;
+      };
 
       const lowerRawUrl = validated.pathname.toLowerCase();
       const likelyPlaylist =
         lowerRawUrl.endsWith('.m3u8') || lowerRawUrl.endsWith('.m3u') || lowerRawUrl.includes('.m3u8');
-      const timeoutMs = likelyPlaylist ? 10000 : 15000;
+      const timeoutMs = likelyPlaylist ? 9000 : 12000;
 
-      const fetchWithRetry = async (target: string): Promise<globalThis.Response> => {
-        const maxAttempts = 2;
-        let lastErr: unknown = null;
-        for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      // SSRF-safe manual redirect follower so every hop passes validateExternalStreamUrl
+      const fetchSafeRedirects = async (
+        initialTarget: URL,
+        reqHeaders: Record<string, string>,
+      ): Promise<{ response: globalThis.Response; finalUrl: string }> => {
+        const maxRedirects = 5;
+        let currentUrl = initialTarget;
+        for (let hop = 0; hop <= maxRedirects; hop += 1) {
           if (upstreamAbort.signal.aborted) {
             throw new Error('Client aborted');
           }
@@ -3471,37 +3874,109 @@ res.json(bundle);
             upstreamAbort.abort();
           }, timeoutMs);
           try {
-            const resp = await fetch(target, {
-              headers,
-              redirect: 'follow',
+            const resp = await fetch(currentUrl.toString(), {
+              headers: reqHeaders,
+              redirect: 'manual',
               signal: upstreamAbort.signal,
             });
             if (timeoutId) {
               clearTimeout(timeoutId);
               timeoutId = null;
             }
-            if (!resp.ok && (resp.status === 502 || resp.status === 503 || resp.status === 504) && attempt < maxAttempts) {
-              console.warn(`[stream-proxy] transient HTTP ${resp.status} for ${validated.hostname}, retrying`);
-              await new Promise((r) => setTimeout(r, 350));
+            const isRedirect =
+              resp.status === 301 ||
+              resp.status === 302 ||
+              resp.status === 303 ||
+              resp.status === 307 ||
+              resp.status === 308;
+            if (isRedirect) {
+              const location = resp.headers.get('location');
+              if (!location || hop >= maxRedirects) {
+                return { response: resp, finalUrl: currentUrl.toString() };
+              }
+              const nextRaw = new URL(location, currentUrl).toString();
+              currentUrl = await validateExternalStreamUrl(nextRaw);
               continue;
             }
-            return resp;
+            return { response: resp, finalUrl: currentUrl.toString() };
           } catch (err) {
             if (timeoutId) {
               clearTimeout(timeoutId);
               timeoutId = null;
             }
+            throw err;
+          }
+        }
+        throw new Error('Too many redirects');
+      };
+
+      const fetchWithRetryAndFallback = async (
+        initialTarget: URL,
+      ): Promise<{ response: globalThis.Response; finalUrl: string }> => {
+        let lastErr: unknown = null;
+        let result: { response: globalThis.Response; finalUrl: string } | null = null;
+        const maxAttempts = 2;
+
+        for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+          try {
+            result = await fetchSafeRedirects(initialTarget, buildUpstreamHeaders());
+            if (
+              !result.response.ok &&
+              (result.response.status === 502 ||
+                result.response.status === 503 ||
+                result.response.status === 504) &&
+              attempt < maxAttempts
+            ) {
+              await result.response.body?.cancel().catch(() => {});
+              console.warn(`[stream-proxy] transient HTTP ${result.response.status} for ${initialTarget.hostname}, retrying`);
+              await new Promise((r) => setTimeout(r, 300));
+              continue;
+            }
+            break;
+          } catch (err) {
             lastErr = err;
             if (upstreamAbort.signal.aborted || attempt >= maxAttempts) {
               throw err;
             }
-            await new Promise((r) => setTimeout(r, 350));
+            await new Promise((r) => setTimeout(r, 300));
           }
         }
-        throw lastErr ?? new Error('Proxy fetch failed');
+
+        if (!result) {
+          throw lastErr ?? new Error('Proxy fetch failed');
+        }
+
+        // One-shot fallback for IPTV streams that block browser User-Agents or stale Referers with 403
+        if (result.response.status === 403 && !upstreamAbort.signal.aborted) {
+          if (!sanitizedUa) {
+            await result.response.body?.cancel().catch(() => {});
+            try {
+              const vlcAttempt = await fetchSafeRedirects(
+                initialTarget,
+                buildUpstreamHeaders('VLC/3.0.20 LibVLC/3.0.20', true),
+              );
+              result = vlcAttempt;
+            } catch {
+              // Preserve original 403 outcome if fallback network fails
+            }
+          } else if (sanitizedRef) {
+            await result.response.body?.cancel().catch(() => {});
+            try {
+              const noRefAttempt = await fetchSafeRedirects(
+                initialTarget,
+                buildUpstreamHeaders(undefined, false),
+              );
+              result = noRefAttempt;
+            } catch {
+              // Preserve original 403 outcome
+            }
+          }
+        }
+
+        return result;
       };
 
-      const upstream = await fetchWithRetry(validated.toString());
+      const { response: upstream, finalUrl } = await fetchWithRetryAndFallback(validated);
 
       if (!upstream.ok) {
         console.warn(`[stream-proxy] upstream HTTP ${upstream.status} ${validated.hostname}${validated.pathname}`);
@@ -3511,13 +3986,22 @@ res.json(bundle);
       }
 
       const contentType = upstream.headers.get('content-type') || 'application/octet-stream';
-      const finalUrl = upstream.url || validated.toString();
       const lowerFinalUrl = finalUrl.toLowerCase();
       const lowerContentType = contentType.toLowerCase();
-      const isPlaylist =
+      const isMediaSegment =
+        /\.(ts|m4s|aac|mp4|m4a|cmfv|cmfa|webm|ogg)(\?|$)/i.test(lowerFinalUrl) ||
+        lowerContentType.startsWith('video/') ||
+        lowerContentType.startsWith('audio/');
+      const declaredLength = Number(upstream.headers.get('content-length') || '0');
+      const isExplicitPlaylist =
         lowerFinalUrl.includes('.m3u8') ||
         lowerContentType.includes('mpegurl') ||
         lowerContentType.includes('m3u');
+      const shouldInspectForPlaylist =
+        !isMediaSegment &&
+        (isExplicitPlaylist ||
+          ((lowerContentType.includes('text/plain') || lowerContentType.includes('octet-stream')) &&
+            (!declaredLength || declaredLength <= 2 * 1024 * 1024)));
 
       // Mint a short-lived stream ticket for rewritten manifest child URLs
       const childTicket =
@@ -3535,30 +4019,79 @@ res.json(bundle);
             })
           : null);
 
-      if (isPlaylist) {
-        res.setHeader('Cache-Control', 'no-store');
-        const text = await upstream.text();
-        cleanup();
-        if (text.trimStart().startsWith('#EXTM3U')) {
-          const rewritten = rewriteM3u8Manifest(text, finalUrl, ua, ref, childTicket);
-          res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
-          res.send(rewritten);
+      if (shouldInspectForPlaylist) {
+        // Safely peek first bytes when Content-Type is ambiguous so we never buffer huge binary streams
+        if (isExplicitPlaylist) {
+          res.setHeader('Cache-Control', 'no-store');
+          const text = await upstream.text();
+          cleanup();
+          if (text.trimStart().startsWith('#EXTM3U')) {
+            const rewritten = rewriteM3u8Manifest(text, finalUrl, ua, ref, childTicket);
+            res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
+            res.send(rewritten);
+            return;
+          }
+          res.setHeader('Content-Type', contentType);
+          res.send(text);
           return;
         }
-        res.setHeader('Content-Type', contentType);
-        res.send(text);
-        return;
+        if (upstream.body) {
+          const reader = upstream.body.getReader();
+          const firstChunk = await reader.read();
+          if (firstChunk.done) {
+            cleanup();
+            res.status(upstream.status).end();
+            return;
+          }
+          const headText = Buffer.from(firstChunk.value).toString('utf8');
+          if (headText.trimStart().startsWith('#EXTM3U')) {
+            const chunks: Uint8Array[] = [firstChunk.value];
+            let totalBytes = firstChunk.value.byteLength;
+            while (totalBytes < 2 * 1024 * 1024) {
+              const next = await reader.read();
+              if (next.done) break;
+              chunks.push(next.value);
+              totalBytes += next.value.byteLength;
+            }
+            const fullText = Buffer.concat(chunks.map((c) => Buffer.from(c))).toString('utf8');
+            cleanup();
+            res.setHeader('Cache-Control', 'no-store');
+            const rewritten = rewriteM3u8Manifest(fullText, finalUrl, ua, ref, childTicket);
+            res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
+            res.send(rewritten);
+            return;
+          }
+          // Not a playlist — stream first chunk + remaining bytes straight through
+          res.setHeader('Cache-Control', 'no-store');
+          res.setHeader('Content-Type', contentType);
+          res.setHeader('X-Content-Type-Options', 'nosniff');
+          res.status(upstream.status);
+          res.flushHeaders();
+          res.write(Buffer.from(firstChunk.value));
+          try {
+            while (!upstreamAbort.signal.aborted && !res.writableEnded) {
+              const next = await reader.read();
+              if (next.done) break;
+              if (!res.write(Buffer.from(next.value))) {
+                await new Promise<void>((resolve) => res.once('drain', resolve));
+              }
+            }
+          } catch {
+            // Stream ended or aborted by client
+          } finally {
+            cleanup();
+            if (!res.writableEnded) res.end();
+          }
+          return;
+        }
       }
 
       // Briefly cache immutable live segments to avoid wasted re-downloads on flaky mobile networks
-      const isMediaSegment =
-        /\.(ts|m4s|aac|mp4|m4a|cmfv|cmfa)(\?|$)/i.test(lowerFinalUrl) ||
-        lowerContentType.startsWith('video/') ||
-        lowerContentType.startsWith('audio/');
       res.setHeader('Cache-Control', isMediaSegment ? 'public, max-age=10' : 'no-store');
 
       res.status(upstream.status);
       res.setHeader('Content-Type', contentType);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       // Do not forward Content-Length when Node fetch auto-decompresses Content-Encoding
       const contentEncoding = upstream.headers.get('content-encoding');
       const contentLength = upstream.headers.get('content-length');
@@ -3813,12 +4346,14 @@ res.json(bundle);
         index: false,
         setHeaders: (res, filePath) => {
           const base = path.basename(filePath);
-          if (
-            base === 'index.html' ||
-            base === 'sw.js' ||
-            base === 'manifest.webmanifest' ||
-            base.startsWith('workbox-')
-          ) {
+          if (base === 'manifest.webmanifest') {
+            res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          } else if (base === 'sw.js') {
+            res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+            res.setHeader('Service-Worker-Allowed', '/');
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          } else if (base === 'index.html' || base.startsWith('workbox-')) {
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
           } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
             res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
@@ -3827,7 +4362,16 @@ res.json(bundle);
       }),
     );
     if (fs.existsSync(publicPath)) {
-      app.use(express.static(publicPath, { index: false }));
+      app.use(
+        express.static(publicPath, {
+          index: false,
+          setHeaders: (res, filePath) => {
+            if (filePath.includes(`${path.sep}channel-logos${path.sep}`)) {
+              res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+            }
+          },
+        }),
+      );
     }
     app.get('*', (_req: Request, res: Response) => {
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');

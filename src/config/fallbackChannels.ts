@@ -9,7 +9,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['news'],
-    logo: 'https://i.ibb.co/kgf3jmSJ/1000044379.png',
+    logo: '/assets/channel-logos/somoytv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/somoy_tv_720/index.m3u8', quality: '720p' },
@@ -23,7 +23,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['news'],
-    logo: null,
+    logo: '/assets/channel-logos/jamunatv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/jamuna_tv.m3u8', quality: '720p' },
@@ -36,11 +36,15 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['news'],
-    logo: null,
+    logo: '/assets/channel-logos/ekattortv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/ekattor_tv_720/index.m3u8', quality: '720p' },
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/ekattor_tv_480/index.m3u8', quality: '480p' },
+      {
+        url: 'https://app24.jagobd.com.bd/c3VydmVyX8RpbEU9Mi8xNy8yMFDEEHGcfRgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcEdsEfeDeKiNkVN3PTOmdFseWRtaW51aiPhnPTI2/ekattor.stream/tracks-v1a1/mono.m3u8',
+        quality: '720p',
+      },
     ],
   },
   {
@@ -50,7 +54,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['news'],
-    logo: null,
+    logo: '/assets/channel-logos/independenttv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/independent_tv.m3u8', quality: '720p' },
@@ -63,7 +67,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['news'],
-    logo: null,
+    logo: '/assets/channel-logos/channel24.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/channel_24.m3u8', quality: '720p' },
@@ -76,7 +80,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['news'],
-    logo: null,
+    logo: '/assets/channel-logos/news24bd.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/news_24_hd.m3u8', quality: '720p' },
@@ -89,7 +93,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['news'],
-    logo: null,
+    logo: '/assets/channel-logos/dbcnews.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/dbc_news.m3u8', quality: '720p' },
@@ -106,7 +110,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['news'],
-    logo: null,
+    logo: '/assets/channel-logos/atnnews.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/atn_news.m3u8', quality: '720p' },
@@ -119,7 +123,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['news'],
-    logo: null,
+    logo: '/assets/channel-logos/ekhontv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/ekhon_tv_hd.m3u8', quality: '720p' },
@@ -132,7 +136,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['general', 'entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/atnbangla.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/atn_bangla.m3u8', quality: '720p' },
@@ -149,7 +153,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['general', 'entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/channeli.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/channel_i_hd.m3u8', quality: '720p' },
@@ -166,7 +170,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['general', 'entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/ntv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/ntv_hd.m3u8', quality: '720p' },
@@ -179,7 +183,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['general', 'entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/rtv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/rtv_hd.m3u8', quality: '720p' },
@@ -196,7 +200,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['general', 'entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/banglavision.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/bangla_vision.m3u8', quality: '720p' },
@@ -209,7 +213,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['general', 'entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/boishakhitv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/boishakhi_tv.m3u8', quality: '720p' },
@@ -223,7 +227,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['news', 'general'],
-    logo: null,
+    logo: '/assets/channel-logos/deshtv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/desh_tv.m3u8', quality: '480p' },
@@ -236,7 +240,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['general', 'entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/nagoriktv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/nagorik_tv_hd.m3u8', quality: '720p' },
@@ -249,7 +253,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['general', 'entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/maasrangatv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/maasranga_tv_hd.m3u8', quality: '720p' },
@@ -263,7 +267,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/deeptotv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/deepto_tv.m3u8', quality: '720p' },
@@ -276,7 +280,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['general', 'entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/satv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/sa_tv_hd.m3u8', quality: '720p' },
@@ -289,7 +293,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['general', 'news'],
-    logo: null,
+    logo: '/assets/channel-logos/btvnational.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/btv.m3u8', quality: '720p' },
@@ -302,23 +306,10 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['general', 'news'],
-    logo: null,
+    logo: '/assets/channel-logos/btvworld.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/btv_world.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'BTVNews.bd',
-    name: 'BTV News',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://bd-tv.sm-monirul-islam-rs.workers.dev/btv_news/index.m3u8', quality: '720p' },
     ],
   },
   {
@@ -328,7 +319,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['general'],
-    logo: null,
+    logo: '/assets/channel-logos/btvchattogram.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/btv_ctg.m3u8', quality: '720p' },
@@ -341,7 +332,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['news', 'general'],
-    logo: null,
+    logo: '/assets/channel-logos/ekusheytv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/ekushey_tv.m3u8', quality: '720p' },
@@ -355,7 +346,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['sports', 'entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/gazitv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/gazi_tv_hd.m3u8', quality: '720p' },
@@ -372,7 +363,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['sports'],
-    logo: null,
+    logo: '/assets/channel-logos/tsports.png',
     isFeatured: true,
     streams: [
       { url: 'https://live-us1.thaimomo.com/live-as/chtsport-1/playlist.m3u8', quality: '720p' },
@@ -385,7 +376,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['kids', 'entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/durontotv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/duronto_tv.m3u8', quality: '720p' },
@@ -398,7 +389,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['family', 'entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/greentv.jpg',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/green_tv_hd.m3u8', quality: '720p' },
@@ -411,7 +402,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['general', 'entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/channel9.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/channel_9.m3u8', quality: '720p' },
@@ -424,7 +415,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['general', 'entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/banglatv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/bangla_tv_hd.m3u8', quality: '720p' },
@@ -439,7 +430,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'India',
     countryFlag: '🇮🇳',
     categories: ['kids', 'animation'],
-    logo: null,
+    logo: '/assets/channel-logos/sonyyay.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/sony_yay_d8vp2xm7qc1nw5z.m3u8', quality: '720p' },
@@ -452,7 +443,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'India',
     countryFlag: '🇮🇳',
     categories: ['kids', 'animation'],
-    logo: null,
+    logo: '/assets/channel-logos/discoverykids.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/discovery_kids.m3u8', quality: '720p' },
@@ -497,7 +488,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'United States',
     countryFlag: '🇺🇸',
     categories: ['kids', 'animation'],
-    logo: null,
+    logo: '/assets/channel-logos/cartoonnetwork.png',
     isFeatured: true,
     streams: [
       { url: 'https://cdn4.skygo.mn/live/disk1/Cartoon_Network/HLSv3-FTA/Cartoon_Network.m3u8', quality: '720p' },
@@ -581,7 +572,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/asiantv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/asian_tv.m3u8', quality: '720p' },
@@ -594,7 +585,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['general', 'entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/bijoytv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/bijoy_tv.m3u8', quality: '720p' },
@@ -607,7 +598,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/mohonatv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/mohona_tv.m3u8', quality: '720p' },
@@ -620,7 +611,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['general', 'entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/nexustv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/nexus_tv.m3u8', quality: '720p' },
@@ -633,7 +624,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/mytv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/my_tv.m3u8', quality: '720p' },
@@ -650,10 +641,14 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/anandatv.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/ananda_tv.m3u8', quality: '720p' },
+      {
+        url: 'https://app.ncare.live/c3VydmVyX8RpbEU9Mi8xNy8yMDE0GIDU6RgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcGVMZEJCTEFWeVN3PTOmdFsaWRtaW51aiPhnPTI2/anandatv.stream/live-orgin/anandatv.stream/playlist.m3u8',
+        quality: '720p',
+      },
     ],
   },
   {
@@ -663,7 +658,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['culture', 'general'],
-    logo: null,
+    logo: '/assets/channel-logos/channelsbd.png',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/channel_s_hd.m3u8', quality: '720p' },
@@ -680,7 +675,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'United Kingdom',
     countryFlag: '🇬🇧',
     categories: ['culture', 'general'],
-    logo: null,
+    logo: '/assets/channel-logos/channelsuk.png',
     isFeatured: true,
     streams: [
       {
@@ -696,27 +691,11 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['news'],
-    logo: null,
+    logo: '/assets/channel-logos/jagonews24.jpg',
     isFeatured: true,
     streams: [
       {
         url: 'https://app.ncare.live/c3VydmVyX8RpbEU9Mi8xNy8yMDE0GIDU6RgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcGVMZEJCTEFWeVN3PTOmdFsaWRtaW51aiPhnPTI2/jagonews24.stream/playlist.m3u8',
-        quality: '720p',
-      },
-    ],
-  },
-  {
-    id: 'NANTV.bd',
-    name: 'NAN TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      {
-        url: 'https://app.ncare.live/c3VydmVyX8RpbEU9Mi8xNy8yMDE0GIDU6RgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcGVMZEJCTEFWeVN3PTOmdFsaWRtaW51aiPhnPTI2/nantv.stream/live-orgin/nantv.stream/playlist.m3u8',
         quality: '720p',
       },
     ],
@@ -728,7 +707,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['religious'],
-    logo: null,
+    logo: '/assets/channel-logos/atnislamictv.jpg',
     isFeatured: true,
     streams: [
       { url: 'https://drk6xq0vhn.gpcdn.net/hls/islamic_tv.m3u8', quality: '720p' },
@@ -741,7 +720,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['religious'],
-    logo: null,
+    logo: '/assets/channel-logos/madanibangla.png',
     isFeatured: true,
     streams: [
       {
@@ -757,7 +736,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['religious'],
-    logo: null,
+    logo: '/assets/channel-logos/peacetvbangla.png',
     isFeatured: true,
     streams: [
       { url: 'https://dzkyvlfyge.erbvr.com/PeaceTvBangla/index.m3u8', quality: '720p' },
@@ -770,7 +749,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Bangladesh',
     countryFlag: '🇧🇩',
     categories: ['religious'],
-    logo: null,
+    logo: '/assets/channel-logos/deentv.png',
     isFeatured: true,
     streams: [
       { url: 'https://cd198.anystream.uk:9092/iqapp/d33ntv/playlist.m3u8', quality: '720p' },
@@ -852,19 +831,6 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     isFeatured: true,
     streams: [
       { url: 'https://stream.shariarsuvo.com/hls6/rajdhaniweb.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'MatribhumiTV.bd',
-    name: 'Matribhumi TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general', 'news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'http://live.playmax.live/matribhumi/index.m3u8', quality: '720p' },
     ],
   },
   {
@@ -983,7 +949,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'India',
     countryFlag: '🇮🇳',
     categories: ['entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/starjalsha.jpg',
     isFeatured: true,
     streams: [
       {
@@ -999,7 +965,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'India',
     countryFlag: '🇮🇳',
     categories: ['entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/zeebangla.png',
     isFeatured: true,
     streams: [
       {
@@ -1023,7 +989,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'India',
     countryFlag: '🇮🇳',
     categories: ['movies', 'entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/zeebanglacinema.png',
     isFeatured: true,
     streams: [
       {
@@ -1039,7 +1005,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'India',
     countryFlag: '🇮🇳',
     categories: ['entertainment', 'movies'],
-    logo: null,
+    logo: '/assets/channel-logos/sonyaath.png',
     isFeatured: true,
     streams: [
       {
@@ -1055,7 +1021,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'India',
     countryFlag: '🇮🇳',
     categories: ['entertainment', 'movies'],
-    logo: null,
+    logo: '/assets/channel-logos/enterr10bangla.png',
     isFeatured: true,
     streams: [
       {
@@ -1075,7 +1041,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'India',
     countryFlag: '🇮🇳',
     categories: ['entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/aakaashaath.png',
     isFeatured: true,
     streams: [
       { url: 'https://cdn.pishow.tv/ott/live/969/master.m3u8', quality: '576p' },
@@ -1092,7 +1058,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'India',
     countryFlag: '🇮🇳',
     categories: ['entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/rupasibangla.png',
     isFeatured: true,
     streams: [
       { url: 'https://cdn.pishow.tv/ott/live/1039/master.m3u8', quality: '576p' },
@@ -1119,7 +1085,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'India',
     countryFlag: '🇮🇳',
     categories: ['music', 'entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/sangeetbangla.png',
     isFeatured: true,
     streams: [
       { url: 'https://cdn.pishow.tv/ott/live/1143/master.m3u8', quality: '720p' },
@@ -1127,6 +1093,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
         url: 'https://mumt05.tangotv.in/87NeALx2SANGEETBANGLA/index.m3u8',
         quality: '576p',
       },
+      { url: 'https://fta.ektv.in/live/379/master.m3u8', quality: '576p' },
     ],
   },
   {
@@ -1136,7 +1103,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'India',
     countryFlag: '🇮🇳',
     categories: ['music', 'entertainment'],
-    logo: null,
+    logo: '/assets/channel-logos/dhoommusic.png',
     isFeatured: true,
     streams: [
       { url: 'https://cdn.pishow.tv/ott/live/1456/master.m3u8', quality: '720p' },
@@ -1157,13 +1124,15 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'India',
     countryFlag: '🇮🇳',
     categories: ['news'],
-    logo: null,
+    logo: '/assets/channel-logos/abpananda.png',
     isFeatured: true,
     streams: [
       {
         url: 'https://d2l4ar6y3mrs4k.cloudfront.net/live-streaming/ananda-livetv/master.m3u8',
         quality: '1080p',
       },
+      { url: 'https://mumt05.tangotv.in/87NeALx2ABPANANDA/index.m3u8', quality: '576p' },
+      { url: 'https://fta.ektv.in/live/200/master.m3u8', quality: '576p' },
     ],
   },
   {
@@ -1173,11 +1142,15 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'India',
     countryFlag: '🇮🇳',
     categories: ['news'],
-    logo: null,
+    logo: '/assets/channel-logos/news18bangla.png',
     isFeatured: true,
     streams: [
       {
         url: 'https://amg01448-samsungin-news18bangla-samsungin-ad-qy.amagi.tv/playlist/amg01448-samsungin-news18bangla-samsungin/playlist.m3u8',
+        quality: '1080p',
+      },
+      {
+        url: 'https://n18syndication.akamaized.net/bpk-tv/News18_Bangla_NW18_MOB/output01/master.m3u8',
         quality: '1080p',
       },
     ],
@@ -1189,7 +1162,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'India',
     countryFlag: '🇮🇳',
     categories: ['news'],
-    logo: null,
+    logo: '/assets/channel-logos/zee24ghanta.png',
     isFeatured: true,
     streams: [
       { url: 'https://d2dsoyvkr33m05.cloudfront.net/index_4.m3u8', quality: '720p' },
@@ -1202,7 +1175,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'India',
     countryFlag: '🇮🇳',
     categories: ['news'],
-    logo: null,
+    logo: '/assets/channel-logos/republicbangla.png',
     isFeatured: true,
     streams: [
       { url: 'https://cdn.pishow.tv/ott/live/270/master.m3u8', quality: '576p' },
@@ -1215,7 +1188,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'India',
     countryFlag: '🇮🇳',
     categories: ['news'],
-    logo: null,
+    logo: '/assets/channel-logos/tv9bangla.png',
     isFeatured: true,
     streams: [
       {
@@ -1235,14 +1208,16 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'India',
     countryFlag: '🇮🇳',
     categories: ['news'],
-    logo: null,
+    logo: '/assets/channel-logos/kolkatatv.png',
     isFeatured: true,
     streams: [
       { url: 'https://cdn.ottlive.co.in/kolkatatv/index.m3u8', quality: '1080p' },
+      { url: 'https://tvsen6.aynaott.com/kolkatatv/index.m3u8', quality: '720p' },
       {
-        url: 'https://tvsen6.aynaott.com/kolkatatv/index.m3u8?e=1784102634&u=ee5437a7-c16b-4700-b317-a41b77d5cba9&token=7dd61eff112afc871fa5ff030faacde9',
+        url: 'https://vglivessai.akamaized.net/sg/v1/master/611d79b11b77e2f571934fd80ca1413453772ac7/d4017753-7155-4cee-8755-10f1b3eb6d77/index.m3u8',
         quality: '720p',
       },
+      { url: 'https://cdn.pishow.tv/ott/live/1511/master.m3u8', quality: '576p' },
     ],
   },
   {
@@ -1269,6 +1244,11 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     isFeatured: true,
     streams: [
       { url: 'https://stream.ottlive.co.in/rplusgold/index.m3u8', quality: '1080p' },
+      {
+        url: 'https://vglivessai.akamaized.net/ptnr-lg/title-Rplus_Gold/sg/v1/master/611d79b11b77e2f571934fd80ca1413453772ac7/33172241-82f7-4c91-8ae8-4754309b66a0/index.m3u8',
+        quality: '1080p',
+      },
+      { url: 'https://cdn.pishow.tv/ott/live/1231/master.m3u8', quality: '720p' },
     ],
   },
   {
@@ -1278,7 +1258,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'India',
     countryFlag: '🇮🇳',
     categories: ['general'],
-    logo: null,
+    logo: '/assets/channel-logos/ddbangla.png',
     isFeatured: true,
     streams: [
       {
@@ -1311,7 +1291,7 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'India',
     countryFlag: '🇮🇳',
     categories: ['sports'],
-    logo: null,
+    logo: '/assets/channel-logos/ddsports.png',
     isFeatured: true,
     streams: [
       { url: 'https://cdn.pishow.tv/ott/live/1161/master.m3u8', quality: '1080p' },
@@ -1547,9 +1527,11 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     countryName: 'Germany',
     countryFlag: '🇩🇪',
     categories: ['news', 'documentary'],
-    logo: null,
+    logo: '/assets/channel-logos/dwenglish.png',
     isFeatured: true,
     streams: [
+      { url: 'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/master.m3u8', quality: '1080p' },
+      { url: 'https://dwamdstream103.akamaized.net/hls/live/2015526/dwstream103/master.m3u8', quality: '1080p' },
       { url: 'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8', quality: '1080p' },
     ],
   },

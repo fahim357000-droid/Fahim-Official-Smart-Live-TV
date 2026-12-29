@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -6,7 +6,6 @@ import {
   ArrowUpToLine,
   ArrowDownToLine,
   Check,
-  ChevronDown,
   Clapperboard,
   Clock,
   Compass,
@@ -17,8 +16,8 @@ import {
   Heart,
   Laugh,
   LogOut,
+  Megaphone,
   MessageCircle,
-  Monitor,
   Moon,
   Music,
   Newspaper,
@@ -35,19 +34,32 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import { AddPlaylistModal } from './components/AddPlaylistModal.tsx';
-import { AdminPanelModal } from './components/AdminPanelModal.tsx';
+import floralFruitBg from './assets/images/floral_fruit_bg_lite.jpg';
 import { ChannelLogo } from './components/ChannelLogo.tsx';
 import { CountrySidebar } from './components/CountrySidebar.tsx';
-import { DownloadAppModal } from './components/DownloadAppModal.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
-import { SubscriptionModal } from './components/SubscriptionModal.tsx';
 import { SupportSection } from './components/SupportSection.tsx';
 import { VideoPlayer } from './components/VideoPlayer.tsx';
+
+const AddPlaylistModal = lazy(() =>
+  import('./components/AddPlaylistModal.tsx').then((m) => ({ default: m.AddPlaylistModal })),
+);
+const AdminPanelModal = lazy(() =>
+  import('./components/AdminPanelModal.tsx').then((m) => ({ default: m.AdminPanelModal })),
+);
+const DownloadAppModal = lazy(() =>
+  import('./components/DownloadAppModal.tsx').then((m) => ({ default: m.DownloadAppModal })),
+);
+const LiveSportsSchedule = lazy(() =>
+  import('./components/LiveSportsSchedule.tsx').then((m) => ({ default: m.LiveSportsSchedule })),
+);
+const SubscriptionModal = lazy(() =>
+  import('./components/SubscriptionModal.tsx').then((m) => ({ default: m.SubscriptionModal })),
+);
 import { APP_CONFIG, buildWhatsappUrl, resolveBrandLogoUrl } from './config/appConfig.ts';
 import { usePWAInstall, type DevicePlatform } from './hooks/usePWAInstall.ts';
 import { TRANSLATIONS, type Lang } from './i18n/translations.ts';
-import type { AppSettings, AuthSession, CatalogResponse, CategorySummary, CountrySummary, TvChannel } from './types/tv.ts';
+import type { AppSettings, AuthSession, CatalogResponse, CategorySummary, CountrySummary, SportsFixture, TvChannel } from './types/tv.ts';
 import {
   clearAuthToken,
   getSavedAuthToken,
@@ -64,1588 +76,7 @@ import {
   waitForAuthReady,
 } from './firebase.ts';
 import { loadPublicCloudConfig, subscribeToPublicSettings } from './utils/cloudSync.ts';
-import floralFruitBg from './assets/images/floral_fruit_bg_1797902507867.jpg';
-
-const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
-  // --- Bangladesh News & Major Channels (Direct Verified HLS) ---
-  {
-    id: 'SomoyTV.bd',
-    name: 'Somoy TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['news'],
-    logo: 'https://i.ibb.co/kgf3jmSJ/1000044379.png',
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/somoy_tv_720/index.m3u8', quality: '720p' },
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/somoy_tv_480/index.m3u8', quality: '360p' },
-    ],
-  },
-  {
-    id: 'JamunaTV.bd',
-    name: 'Jamuna TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/jamuna_tv.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'EkattorTV.bd',
-    name: 'Ekattor TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/ekattor_tv_720/index.m3u8', quality: '720p' },
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/ekattor_tv_480/index.m3u8', quality: '480p' },
-    ],
-  },
-  {
-    id: 'IndependentTV.bd',
-    name: 'Independent TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/independent_tv.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'Channel24.bd',
-    name: 'Channel 24',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/channel_24.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'News24BD.bd',
-    name: 'News 24 BD',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/news_24_hd.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'DBCNews.bd',
-    name: 'DBC News',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/dbc_news.m3u8', quality: '720p' },
-      {
-        url: 'https://app24.jagobd.com.bd/c3VydmVyX8RpbEU9Mi8xNy8yMFDEEHGcfRgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcEdsEfeDeKiNkVN3PTOmdFseWRtaW51aiPhnPTI2/dbcnews.stream/tracks-v1a1/mono.m3u8',
-        quality: '720p',
-      },
-    ],
-  },
-  {
-    id: 'ATNNews.bd',
-    name: 'ATN News',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/atn_news.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'EkhonTV.bd',
-    name: 'Ekhon TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/ekhon_tv_hd.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'ATNBangla.bd',
-    name: 'ATN Bangla',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/atn_bangla.m3u8', quality: '720p' },
-      {
-        url: 'https://app24.jagobd.com.bd/c3VydmVyX8RpbEU9Mi8xNy8yMFDEEHGcfRgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcEdsEfeDeKiNkVN3PTOmdFseWRtaW51aiPhnPTI2/atnbd-8-org.stream/tracks-v1a1/mono.m3u8',
-        quality: '720p',
-      },
-    ],
-  },
-  {
-    id: 'ChannelI.bd',
-    name: 'Channel i',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/channel_i_hd.m3u8', quality: '720p' },
-      {
-        url: 'https://app24.jagobd.com.bd/c3VydmVyX8RpbEU9Mi8xNy8yMFDEEHGcfRgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcEdsEfeDeKiNkVN3PTOmdFseWRtaW51aiPhnPTI2/channeli-8-org.stream/tracks-v1a1/mono.m3u8',
-        quality: '720p',
-      },
-    ],
-  },
-  {
-    id: 'NTV.bd',
-    name: 'NTV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/ntv_hd.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'RTV.bd',
-    name: 'RTV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/rtv_hd.m3u8', quality: '720p' },
-      {
-        url: 'https://app24.jagobd.com.bd/c3VydmVyX8RpbEU9Mi8xNy8yMFDEEHGcfRgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcEdsEfeDeKiNkVN3PTOmdFseWRtaW51aiPhnPTI2/rtv-sg.stream/index.m3u8',
-        quality: '720p',
-      },
-    ],
-  },
-  {
-    id: 'BanglaVision.bd',
-    name: 'Bangla Vision',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/bangla_vision.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'BoishakhiTV.bd',
-    name: 'Boishakhi TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/boishakhi_tv.m3u8', quality: '720p' },
-      { url: 'https://boishakhi.sonarbanglatv.com/boishakhi/boishakhitv/index.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'DeshTV.bd',
-    name: 'Desh TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['news', 'general'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/desh_tv.m3u8', quality: '480p' },
-    ],
-  },
-  {
-    id: 'NagorikTV.bd',
-    name: 'Nagorik TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/nagorik_tv_hd.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'MaasrangaTV.bd',
-    name: 'Maasranga TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/maasranga_tv_hd.m3u8', quality: '720p' },
-      { url: 'https://mtv.sunplex.live/MAASRANGA/index.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'DeeptoTV.bd',
-    name: 'Deepto TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/deepto_tv.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'SATV.bd',
-    name: 'SA TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/sa_tv_hd.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'BTVNational.bd',
-    name: 'BTV National',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general', 'news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/btv.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'BTVWorld.bd',
-    name: 'BTV World',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general', 'news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/btv_world.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'BTVNews.bd',
-    name: 'BTV News',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://bd-tv.sm-monirul-islam-rs.workers.dev/btv_news/index.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'BTVChattogram.bd',
-    name: 'BTV Chattogram',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/btv_ctg.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'EkusheyTV.bd',
-    name: 'Ekushey TV (ETV)',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['news', 'general'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/ekushey_tv.m3u8', quality: '720p' },
-      { url: 'https://ekusheyserver.com/etvlivesn.m3u8', quality: '480p' },
-    ],
-  },
-  {
-    id: 'GaziTV.bd',
-    name: 'Gazi TV (GTV)',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['sports', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/gazi_tv_hd.m3u8', quality: '720p' },
-      {
-        url: 'https://app.ncare.live/c3VydmVyX8RpbEU9Mi8xNy8yMDE0GIDU6RgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcGVMZEJCTEFWeVN3PTOmdFsaWRtaW51aiPhnPTI2/gazibdz.stream/live-orgin/gazibdz.stream/playlist.m3u8',
-        quality: '720p',
-      },
-    ],
-  },
-  {
-    id: 'TSports.bd',
-    name: 'T Sports',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['sports'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://live-us1.thaimomo.com/live-as/chtsport-1/playlist.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'DurontoTV.bd',
-    name: 'Duronto TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['kids', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/duronto_tv.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'GreenTV.bd',
-    name: 'Green TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['family', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/green_tv_hd.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'Channel9.bd',
-    name: 'Channel 9',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/channel_9.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'BanglaTV.bd',
-    name: 'Bangla TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/bangla_tv_hd.m3u8', quality: '720p' },
-    ],
-  },
-
-  // --- Kids & Cartoon Live Direct HLS Channels ---
-  {
-    id: 'SonyYay.in',
-    name: 'Sony Yay!',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['kids', 'animation'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/sony_yay_d8vp2xm7qc1nw5z.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'DiscoveryKids.in',
-    name: 'Discovery Kids',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['kids', 'animation'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/discovery_kids.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'GreenGoldTV.in',
-    name: 'Green Gold TV',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['kids', 'animation'],
-    logo: 'https://i.ibb.co/TDPsPVkT/Greengoldtv.png',
-    isFeatured: true,
-    streams: [
-      {
-        url: 'https://cc-szrmqvu8zkg16.akamaized.net/v1/master/3722c60a815c199d9c0ef36c5b73da68a62b09d1/cc-szrmqvu8zkg16/greengold/stream/grngld/playlist.m3u8',
-        quality: '1080p',
-      },
-    ],
-  },
-  {
-    id: 'EpicKids.in',
-    name: 'Epic Kids Digital (Gubbare)',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['kids', 'animation'],
-    logo: 'https://xstreamcp-assets-msp.streamready.in/assets/LIVETV/LIVECHANNEL/LIVETV_LIVETVCHANNEL_GUBBARE/images/LOGO_HD/image.png',
-    isFeatured: true,
-    streams: [
-      {
-        url: 'https://cc-t8lqe1o99pszu.akamaized.net/v1/master/3722c60a815c199d9c0ef36c5b73da68a62b09d1/cc-t8lqe1o99pszu/playlist.m3u8',
-        quality: '1080p',
-      },
-    ],
-  },
-  {
-    id: 'CartoonNetwork.us',
-    name: 'Cartoon Network',
-    country: 'US',
-    countryName: 'United States',
-    countryFlag: '🇺🇸',
-    categories: ['kids', 'animation'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://cdn4.skygo.mn/live/disk1/Cartoon_Network/HLSv3-FTA/Cartoon_Network.m3u8', quality: '720p' },
-      { url: 'https://vodzong.mjunoon.tv:8087/streamtest/cartoon-network-87/live/87H/chunks.m3u8', quality: '720p' },
-      { url: 'https://cdn-1.netplaygo.com.br/CARTOON_NETWORK/tracks-v1a3/mono.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'Nicktoons.us',
-    name: 'Nicktoons',
-    country: 'US',
-    countryName: 'United States',
-    countryFlag: '🇺🇸',
-    categories: ['kids', 'animation'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://tvsen5.aynaott.com/nicktoons/index.m3u8', quality: '720p' },
-      { url: 'https://stmv2.srvif.com/nicktoons/nicktoons/playlist.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'NickJr.cz',
-    name: 'Nick Jr.',
-    country: 'US',
-    countryName: 'United States',
-    countryFlag: '🇺🇸',
-    categories: ['kids', 'animation'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://tvsen5.aynaott.com/nickjr/index.m3u8', quality: '720p' },
-      { url: 'https://streaming.onnethn.com/NICK_JR/playlist.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'MoonbugKids.us',
-    name: 'Moonbug Kids',
-    country: 'US',
-    countryName: 'United States',
-    countryFlag: '🇺🇸',
-    categories: ['kids', 'animation'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://tvsen6.aynaott.com/MoonbugKids/index.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'CartoonitoLatinAmerica.us',
-    name: 'Cartoonito',
-    country: 'US',
-    countryName: 'United States',
-    countryFlag: '🇺🇸',
-    categories: ['kids', 'animation'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://cdn-1.netplaygo.com.br/CARTOONITO/playlist.m3u8', quality: '720p' },
-    ],
-  },
-
-  // --- More Bangladesh Live Channels ---
-  {
-    id: 'GlobalTV.bd',
-    name: 'Global TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/global_tv_hd.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'AsianTV.bd',
-    name: 'Asian TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/asian_tv.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'BijoyTV.bd',
-    name: 'Bijoy TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/bijoy_tv.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'MohonaTV.bd',
-    name: 'Mohona TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/mohona_tv.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'NexusTV.bd',
-    name: 'Nexus TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/nexus_tv.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'MyTV.bd',
-    name: 'My TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/my_tv.m3u8', quality: '720p' },
-      {
-        url: 'https://app.ncare.live/c3VydmVyX8RpbEU9Mi8xNy8yMDE0GIDU6RgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcGVMZEJCTEFWeVN3PTOmdFsaWRtaW51aiPhnPTI2/mytv-up-off.stream/live-orgin/mytv-up-off.stream/playlist.m3u8',
-        quality: '720p',
-      },
-    ],
-  },
-  {
-    id: 'AnandaTV.bd',
-    name: 'Ananda TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/ananda_tv.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'ChannelS.bd',
-    name: 'Channel S',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['culture', 'general'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/channel_s_hd.m3u8', quality: '720p' },
-      {
-        url: 'https://app.ncare.live/c3VydmVyX8RpbEU9Mi8xNy8yMDE0GIDU6RgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcGVMZEJCTEFWeVN3PTOmdFsaWRtaW51aiPhnPTI2/channels.stream/live-orgin/channels.stream/playlist.m3u8',
-        quality: '720p',
-      },
-    ],
-  },
-  {
-    id: 'ChannelS.uk',
-    name: 'Channel S UK',
-    country: 'UK',
-    countryName: 'United Kingdom',
-    countryFlag: '🇬🇧',
-    categories: ['culture', 'general'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      {
-        url: 'https://app.ncare.live/c3VydmVyX8RpbEU9Mi8xNy8yMDE0GIDU6RgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcGVMZEJCTEFWeVN3PTOmdFsaWRtaW51aiPhnPTI/chsukoff.stream/playlist.m3u8',
-        quality: '576p',
-      },
-    ],
-  },
-  {
-    id: 'JagoNews24.bd',
-    name: 'Jago News 24',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      {
-        url: 'https://app.ncare.live/c3VydmVyX8RpbEU9Mi8xNy8yMDE0GIDU6RgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcGVMZEJCTEFWeVN3PTOmdFsaWRtaW51aiPhnPTI2/jagonews24.stream/playlist.m3u8',
-        quality: '720p',
-      },
-    ],
-  },
-  {
-    id: 'NANTV.bd',
-    name: 'NAN TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      {
-        url: 'https://app.ncare.live/c3VydmVyX8RpbEU9Mi8xNy8yMDE0GIDU6RgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcGVMZEJCTEFWeVN3PTOmdFsaWRtaW51aiPhnPTI2/nantv.stream/live-orgin/nantv.stream/playlist.m3u8',
-        quality: '720p',
-      },
-    ],
-  },
-  {
-    id: 'ATNIslamicTV.bd',
-    name: 'Islamic TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['religious'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://drk6xq0vhn.gpcdn.net/hls/islamic_tv.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'MadaniChannelBangla.bd',
-    name: 'Madani Channel Bangla',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['religious'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      {
-        url: 'https://streaming.madanichannel.tv/static/streaming-playlists/hls/d3e49b76-ac06-4689-a641-9200445b647f/master.m3u8',
-        quality: '1080p',
-      },
-    ],
-  },
-  {
-    id: 'PeaceTVBangla.ae',
-    name: 'Peace TV Bangla',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['religious'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://dzkyvlfyge.erbvr.com/PeaceTvBangla/index.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'DeenTV.uk',
-    name: 'Deen TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['religious'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://cd198.anystream.uk:9092/iqapp/d33ntv/playlist.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'News21BanglaTV.bd',
-    name: 'News 21 Bangla TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'http://103.190.133.68:1935/news21live/live/playlist.m3u8', quality: '1080p' },
-    ],
-  },
-  {
-    id: 'DoyelTV.ca',
-    name: 'Doyel TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://3d46w.doyeltv.com/memfs/aa3aa6f7-ec12-41a2-8183-a891e157bbf8.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'ThikanaTV.bd',
-    name: 'Thikana TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://5dd3981940faa.streamlock.net:443/thikanatv/thikanatv/playlist.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'DeshiTV.ca',
-    name: 'Deshi TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://deshitv.deshitv24.net/live/myStream/playlist.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'DesheBidesheTV.ca',
-    name: 'Deshe Bideshe',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['culture', 'general'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://dbcanada.sonarbanglatv.com/deshebideshe/dbtv/index.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'RajdhaniTV.bd',
-    name: 'Rajdhani TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://stream.shariarsuvo.com/hls6/rajdhaniweb.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'MatribhumiTV.bd',
-    name: 'Matribhumi TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general', 'news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'http://live.playmax.live/matribhumi/index.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'MovieBangla.bd',
-    name: 'Movie Bangla',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['movies'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'http://alvetv.com/moviebanglatv/8080/index.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'ProbashiTVNews.ca',
-    name: 'Probashi TV News',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'http://158.69.24.53:8080/probashi_tv/index.m3u8', quality: '1080p' },
-    ],
-  },
-  {
-    id: 'JonmoBhumiTV.au',
-    name: 'JonmoBhumi TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['general', 'culture'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      {
-        url: 'https://jtvs.ncare.live/Gznr84Woj7UEye3OPVeWq2ForboWAgdV/jonmobhumitv.stream/playlist.m3u8',
-        quality: '720p',
-      },
-    ],
-  },
-  {
-    id: 'ZBCinema.in',
-    name: 'ZB Cinema',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['movies'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://server.zillarbarta.com/ZBCINEMA/index.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'ZBMusic.in',
-    name: 'ZB Music',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['music'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://server.zillarbarta.com/zbmusic/index.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'ZillarBartaNews.in',
-    name: 'ZillarBarta News',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://server.zillarbarta.com/zillarbarta/index.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'OrangeBanglaTV.in',
-    name: 'Orange Bangla TV',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://cdn.pishow.tv/ott/live/1499/master.m3u8', quality: '576p' },
-    ],
-  },
-  {
-    id: 'ZodiakTV.in',
-    name: 'Zodiak TV',
-    country: 'BD',
-    countryName: 'Bangladesh',
-    countryFlag: '🇧🇩',
-    categories: ['entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://ranacable.duckdns.org/ZodiakTv/index.m3u8', quality: '720p' },
-    ],
-  },
-
-  // --- Indian Bangla Entertainment, Movies, Music & News ---
-  {
-    id: 'StarJalsha.in',
-    name: 'Star Jalsha',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      {
-        url: 'https://da86m1sqpm3o0.cloudfront.net/28072023/smil:starjalsha.smil/chunklist_b1928000.m3u8',
-        quality: '720p',
-      },
-    ],
-  },
-  {
-    id: 'ZeeBangla.in',
-    name: 'Zee Bangla',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      {
-        url: 'https://drk6xq0vhn.gpcdn.net/hls/zee_bangla_a5dz1rb8wt4mk7p.m3u8',
-        quality: '720p',
-      },
-      {
-        url: 'https://raw.githubusercontent.com/amazeyourself/adaptive-streams/refs/heads/main/streams/in/YuppTV/ZeeBanglaHD.m3u8',
-        quality: '720p',
-      },
-      {
-        url: 'https://raw.githubusercontent.com/ahan443/vibe-tv/refs/heads/main/ZeeBanglaHD.m3u8',
-        quality: '720p',
-      },
-    ],
-  },
-  {
-    id: 'ZeeBanglaCinema.in',
-    name: 'Zee Bangla Cinema',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['movies', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      {
-        url: 'https://drk6xq0vhn.gpcdn.net/hls/zee_bangla_cinema_e7kn3tv8qp5lx2z.m3u8',
-        quality: '720p',
-      },
-    ],
-  },
-  {
-    id: 'SonyAath.in',
-    name: 'Sony Aath',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['entertainment', 'movies'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      {
-        url: 'https://drk6xq0vhn.gpcdn.net/hls/sony_c1kn7tv9qm3lx5w.m3u8',
-        quality: '720p',
-      },
-    ],
-  },
-  {
-    id: 'Enterr10Bangla.in',
-    name: 'Enterr10 Bangla',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['entertainment', 'movies'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      {
-        url: 'https://amg01448-samsungin-enterr10bangla-samsungin-ad-gg.amagi.tv/playlist/amg01448-samsungin-enterr10bangla-samsungin/playlist.m3u8',
-        quality: '720p',
-      },
-      {
-        url: 'https://live-bangla.akamaized.net/liveabr/playlist.m3u8',
-        quality: '720p',
-      },
-    ],
-  },
-  {
-    id: 'AakaashAath.in',
-    name: 'Aakaash Aath',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://cdn.pishow.tv/ott/live/969/master.m3u8', quality: '576p' },
-      {
-        url: 'https://samitaorigin.tangotv.in/AAKASHAATH/SAMITAORIGIN/index.m3u8',
-        quality: '576p',
-      },
-    ],
-  },
-  {
-    id: 'RupasiBangla.in',
-    name: 'Rupasi Bangla',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://cdn.pishow.tv/ott/live/1039/master.m3u8', quality: '576p' },
-      { url: 'https://mumt05.tangotv.in/87NeALx2RUPASIBANGLA/index.m3u8', quality: '576p' },
-    ],
-  },
-  {
-    id: 'KhushbooBangla.in',
-    name: 'Khushboo Bangla',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['entertainment', 'movies'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://cdn.pishow.tv/ott/live/1473/master.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'SangeetBangla.in',
-    name: 'Sangeet Bangla',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['music', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://cdn.pishow.tv/ott/live/1143/master.m3u8', quality: '720p' },
-      {
-        url: 'https://mumt05.tangotv.in/87NeALx2SANGEETBANGLA/index.m3u8',
-        quality: '576p',
-      },
-    ],
-  },
-  {
-    id: 'DhoomMusic.in',
-    name: 'Dhoom Music',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['music', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://cdn.pishow.tv/ott/live/1456/master.m3u8', quality: '720p' },
-      {
-        url: 'https://da86m1sqpm3o0.cloudfront.net/28072023/smil:dhoom.smil/playlist.m3u8',
-        quality: '576p',
-      },
-      {
-        url: 'https://mumt06.tangotv.in/qYyB8fXVDHOOMMUSIC/index.m3u8',
-        quality: '576p',
-      },
-    ],
-  },
-  {
-    id: 'ABPAnanda.in',
-    name: 'ABP Ananda',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      {
-        url: 'https://d2l4ar6y3mrs4k.cloudfront.net/live-streaming/ananda-livetv/master.m3u8',
-        quality: '1080p',
-      },
-    ],
-  },
-  {
-    id: 'News18Bangla.in',
-    name: 'News18 Bangla',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      {
-        url: 'https://amg01448-samsungin-news18bangla-samsungin-ad-qy.amagi.tv/playlist/amg01448-samsungin-news18bangla-samsungin/playlist.m3u8',
-        quality: '1080p',
-      },
-    ],
-  },
-  {
-    id: 'Zee24Ghanta.in',
-    name: 'Zee 24 Ghanta',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://d2dsoyvkr33m05.cloudfront.net/index_4.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'RepublicBangla.in',
-    name: 'Republic Bangla',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://cdn.pishow.tv/ott/live/270/master.m3u8', quality: '576p' },
-    ],
-  },
-  {
-    id: 'TV9Bangla.in',
-    name: 'TV9 Bangla',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      {
-        url: 'https://dyjmyiv3bp2ez.cloudfront.net/pub-iotv9banaen8yq/liveabr/playlist.m3u8',
-        quality: '720p',
-      },
-      {
-        url: 'https://amg01106-amg01106c1-amgplt0747.playout.now3.amagi.tv/amg01106c1/hls.m3u8',
-        quality: '1080p',
-      },
-    ],
-  },
-  {
-    id: 'KolkataTV.in',
-    name: 'Kolkata TV',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://cdn.ottlive.co.in/kolkatatv/index.m3u8', quality: '1080p' },
-      {
-        url: 'https://tvsen6.aynaott.com/kolkatatv/index.m3u8?e=1784102634&u=ee5437a7-c16b-4700-b317-a41b77d5cba9&token=7dd61eff112afc871fa5ff030faacde9',
-        quality: '720p',
-      },
-    ],
-  },
-  {
-    id: 'RPlusNews.in',
-    name: 'R Plus News',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://thelegitpro.in/pntv/rplusnews24x7/index.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'RPlusGold.in',
-    name: 'R Plus Gold',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['news', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://stream.ottlive.co.in/rplusgold/index.m3u8', quality: '1080p' },
-    ],
-  },
-  {
-    id: 'DDBangla.in',
-    name: 'DD Bangla',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['general'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      {
-        url: 'https://d3qs3d2rkhfqrt.cloudfront.net/out/v1/7ff57cc9046b4c188b51a0d506f36e7f/index_3.m3u8',
-        quality: '576p',
-      },
-      { url: 'https://cdn.pishow.tv/ott/live/37/master.m3u8', quality: '576p' },
-    ],
-  },
-  {
-    id: 'DDTripura.in',
-    name: 'DD Tripura',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['general'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      {
-        url: 'https://d3qs3d2rkhfqrt.cloudfront.net/out/v1/52b998e9510d41c29ad2ceca8ea3d849/index.m3u8',
-        quality: '576p',
-      },
-    ],
-  },
-  {
-    id: 'DDSports.in',
-    name: 'DD Sports HD',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['sports'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://cdn.pishow.tv/ott/live/1161/master.m3u8', quality: '1080p' },
-    ],
-  },
-  {
-    id: 'NewsLiveBangla.in',
-    name: 'News Live Bangla',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://cdn.pishow.tv/ott/live/10003/master.m3u8', quality: '576p' },
-    ],
-  },
-  {
-    id: 'CTVNAKDPlus.in',
-    name: 'CTVN AKD Plus',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['news', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://live.legitpro.co.in/ctvnakdplus/index.m3u8', quality: '1080p' },
-    ],
-  },
-  {
-    id: 'TaraTV.in',
-    name: 'Tara TV',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://stream.ottlive.co.in/taratv/index.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'SonarBangla.in',
-    name: 'Sonar Bangla',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://samitaorigin.tangotv.in/SONARBANGLA/SAMITAORIGIN/index.m3u8', quality: '480p' },
-    ],
-  },
-  {
-    id: 'NKTVBangla.in',
-    name: 'NK TV Bangla',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://mumt05.tangotv.in/87NeALx2NKTVPLUSBANGLA/index.m3u8', quality: '576p' },
-    ],
-  },
-  {
-    id: 'KTVBangla.in',
-    name: 'KTV Bangla',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://stream.ottlive.co.in/ktvbangla/index.m3u8', quality: '1080p' },
-    ],
-  },
-  {
-    id: 'FriendsTV.in',
-    name: 'Friends TV',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://server.playontv.in/friendstv/index.m3u8', quality: '1080p' },
-    ],
-  },
-  {
-    id: 'GlobeTV.in',
-    name: 'Globe TV',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://mumbai-edge.smartplaytv.in/GlobeTV/index.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'HeadlinesTripura.in',
-    name: 'Headlines Tripura',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://distro.ottlive.co.in/headlinestripura/headlinestripura/index.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'HighNews.in',
-    name: 'High News',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://highmedia.livebox.co.in/HIGHNEWShls/LIVE.m3u8', quality: '480p' },
-    ],
-  },
-  {
-    id: 'RaatdinBangla.in',
-    name: 'Raatdin Bangla',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://server.playontv.in/raatdinbangla/index.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'SristiTV.in',
-    name: 'Sristi TV',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://stream.ottlive.co.in/sristitv/index.m3u8', quality: '1080p' },
-    ],
-  },
-  {
-    id: 'JTBSClassic.in',
-    name: 'JTBS Classic',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['movies', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://jtbsclassic.dpdns.org/live.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'AkhonKolkata.in',
-    name: 'Akhon Kolkata',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['news', 'entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://server.playontv.in/ekhonkolkata/ekhonkolkata/index.m3u8', quality: '480p' },
-    ],
-  },
-  {
-    id: 'AnandaBarta.in',
-    name: 'Ananda Barta',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://account19.livebox.co.in/Anandabarta2hls/live.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'OnkarNews.in',
-    name: 'Onkar News',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['news'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://stream.ottlive.co.in/onkarnews/index.m3u8', quality: '720p' },
-    ],
-  },
-  {
-    id: 'UBangla.in',
-    name: 'U Bangla',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['entertainment'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://stream.ottlive.co.in/ubangla/index.m3u8', quality: '720p' },
-    ],
-  },
-
-  // --- International Live Channels ---
-  {
-    id: 'DWEnglish.de',
-    name: 'DW English',
-    country: 'DE',
-    countryName: 'Germany',
-    countryFlag: '🇩🇪',
-    categories: ['news', 'documentary'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8', quality: '1080p' },
-    ],
-  },
-  {
-    id: '3sat.de',
-    name: '3sat HD',
-    country: 'DE',
-    countryName: 'Germany',
-    countryFlag: '🇩🇪',
-    categories: ['culture', 'documentary'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://dash4.antik.sk/live/test_drei_sat_tizen/playlist.m3u8', quality: '1080p' },
-    ],
-  },
-  {
-    id: '6ter.fr',
-    name: '6ter France',
-    country: 'FR',
-    countryName: 'France',
-    countryFlag: '🇫🇷',
-    categories: ['entertainment', 'general'],
-    logo: null,
-    isFeatured: true,
-    streams: [
-      { url: 'https://r.eu.cdn-redge.media/livehls/oeu/mt/live/6ter_fr/live.livx/playlist.m3u8', quality: '1080p' },
-    ],
-  },
-];
+import { VERIFIED_PRIORITY_CHANNELS } from './config/fallbackChannels.ts';
 
 const LS_FAVORITES = 'ssf_tv_favorites_v1';
 const LS_RECENT = 'ssf_tv_recent_v1';
@@ -1800,6 +231,7 @@ export default function App() {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [subModalOpen, setSubModalOpen] = useState(false);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [sportsScheduleOpen, setSportsScheduleOpen] = useState(false);
   const [appSettings, setAppSettings] = useState<AppSettings | null>(null);
   const [catalogReloadTick, setCatalogReloadTick] = useState(0);
   const userManuallySelectedRef = useRef(false);
@@ -1812,7 +244,7 @@ export default function App() {
       ? rawTagline
       : lang === 'en'
         ? 'Global Live TV Network'
-        : t.freeForever;
+        : 'প্রিমিয়াম লাইভ টিভি নেটওয়ার্ক';
 
   const pwa = usePWAInstall();
 
@@ -2904,6 +1336,65 @@ export default function App() {
     document.getElementById('channel-directory')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const handleWatchLiveMatch = useCallback(
+    async (match: SportsFixture) => {
+      // Switch catalog filter to sports silently and close the fixture drawer so the live player is immediately front & center
+      setSportsScheduleOpen(false);
+      setViewMode('catalog');
+      setSelectedCountry('ALL');
+      setSelectedCategory('sports');
+      setSearchInput('');
+      setDebouncedSearch('');
+      setPage(1);
+
+      const pickBestChannel = (list: TvChannel[]): TvChannel | null => {
+        if (list.length === 0) return null;
+        const keywords =
+          match.sport === 'cricket'
+            ? ['t sports', 'gazi tv', 'gtv', 'a sports', 'ptv sports', 'willow', 'star sports', 'sony sports', 'ten sports', 'dd sports']
+            : match.sport === 'football'
+              ? ['bein', 'sky sports', 'tnt sports', 'sony sports', 't sports', 'a sports', 'espn', 'eurosport', 'dd sports', 'gazi tv']
+              : ['espn', 'nba', 'bein', 'sky sports', 't sports', 'a sports', 'dd sports'];
+
+        const sportsOnly = list.filter((c) => c.categories.includes('sports'));
+        const pool = sportsOnly.length > 0 ? sportsOnly : list;
+
+        for (const kw of keywords) {
+          const hit = pool.find((c) => c.name.toLowerCase().includes(kw));
+          if (hit) return hit;
+        }
+        return pool[0] ?? null;
+      };
+
+      let candidate: TvChannel | null = null;
+      try {
+        const headers: HeadersInit = authSession
+          ? { Authorization: `Bearer ${authSession.token}` }
+          : {};
+        const res = await fetch('/api/catalog?country=ALL&category=sports&q=&page=1&limit=60', {
+          cache: 'no-store',
+          headers,
+        });
+        if (res.ok) {
+          const data = (await res.json()) as CatalogResponse;
+          candidate = pickBestChannel(data.channels);
+        }
+      } catch {
+        // Fallback to currently loaded list
+      }
+
+      if (!candidate) {
+        candidate = pickBestChannel(channels) ?? pickBestChannel(VERIFIED_PRIORITY_CHANNELS);
+      }
+
+      if (candidate) {
+        selectChannel(candidate);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [authSession, channels, selectChannel],
+  );
+
   const hubPrimaryItems = [
     {
       id: 'ALL',
@@ -3031,107 +1522,224 @@ export default function App() {
               : 'MOVIE'
             : (t.categories[selectedCategory] ?? selectedCategory.toUpperCase());
 
-  const activeNavKey =
-    viewMode === 'favorites'
-      ? 'favorites'
-      : selectedCountry === 'BD' && selectedCategory === 'ALL'
-        ? 'bd'
-        : selectedCountry === 'ALL' && selectedCategory === 'sports'
-          ? 'sports'
-          : selectedCountry === 'ALL' && selectedCategory === 'news'
-            ? 'news'
-            : selectedCountry === 'ALL' && selectedCategory === 'ALL'
-              ? 'all'
-              : 'custom';
-
-  const activeCountryObj = countries.find((c) => c.code === selectedCountry);
-
   const openSubscribe = (_tab: 'login' | 'plans' = 'plans') => {
     setSubModalOpen(true);
   };
 
+  const bkashNumber = (appSettings?.bkashNumber || '+88018-42630091').trim() || '+88018-42630091';
+  const rawCustomAnnouncement = (appSettings?.announcementText || '').trim();
+  const hasCustomAnnouncement = Boolean(
+    appSettings?.announcementEnabled &&
+      rawCustomAnnouncement &&
+      !rawCustomAnnouncement.includes('স্বাগতম!') &&
+      !rawCustomAnnouncement.includes('ফ্রি ট্রায়াল চালু করুন') &&
+      !rawCustomAnnouncement.includes('ট্রায়াল চালু করুন') &&
+      !rawCustomAnnouncement.includes('Start your free trial') &&
+      !rawCustomAnnouncement.includes('Start your trial') &&
+      !rawCustomAnnouncement.includes('09611290610'),
+  );
+  const cleanCustomAnnouncement = hasCustomAnnouncement
+    ? rawCustomAnnouncement
+        .replace(/সম্পূর্ণ\s+ফ্রিতে\s*/g, '')
+        .replace(/ফ্রি\s+ট্রায়াল/g, 'ট্রায়াল')
+        .replace(/ফ্রি\s*/g, '')
+        .replace(/\bfree\s+trial\b/gi, 'Trial')
+        .replace(/\bfree\s+/gi, '')
+        .replace(/বিনামূল্যে\s*/g, '')
+    : '';
   const hasCustomSolidBg = Boolean(
     appSettings?.bgColorHex && /^#[0-9a-fA-F]{6}$/.test(appSettings.bgColorHex),
   );
 
+  const renderNoticeSegments = (keyPrefix: string) => (
+    <span className="inline-flex items-center gap-2.5 pr-12 shrink-0">
+      <span className="text-amber-200">
+        {lang === 'bn'
+          ? '📺 সকল লাইভ প্রিমিয়াম চ্যানেল ও লাইভ খেলা দেখতে বিকাশে সেন্ড মানি করুন'
+          : '📺 Watch all live premium TV & sports — send money via bKash'}
+      </span>
+      <span className="text-amber-400" aria-hidden="true">✦</span>
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-pink-500/25 border border-pink-400/60 text-pink-100">
+        <span>{lang === 'bn' ? '💳 বিকাশ:' : '💳 bKash:'}</span>
+        <span className="font-mono font-extrabold text-pink-200 tracking-wide">{bkashNumber}</span>
+      </span>
+      <span className="text-emerald-400" aria-hidden="true">✦</span>
+      <span className="text-emerald-300">
+        {lang === 'bn'
+          ? '✅ পেমেন্ট শেষে ট্রানজেকশন আইডি দিয়ে সাথে সাথেই চালু করুন'
+          : '✅ Submit your Transaction ID for instant activation'}
+      </span>
+      <span className="text-lime-400" aria-hidden="true">✦</span>
+      <span className="inline-flex items-center gap-1 text-lime-200">
+        <span>💬 WhatsApp:</span>
+        <span className="font-mono font-bold text-white">{bkashNumber}</span>
+      </span>
+      <span className="text-sky-400" aria-hidden="true">✦</span>
+      <span className="inline-flex items-center gap-1 text-sky-300">
+        <span>{lang === 'bn' ? '📞 হেল্পলাইন:' : '📞 Helpline:'}</span>
+        <span className="font-mono font-bold text-sky-100">+8809611290610</span>
+      </span>
+      <span className="text-violet-400" aria-hidden="true">✦</span>
+      <span className="text-violet-200">
+        {lang === 'bn'
+          ? '🌍 দেশ-বিদেশের ১০,০০০+ লাইভ টিভি চ্যানেল উপভোগ করুন'
+          : '🌍 Enjoy 10,000+ live TV channels worldwide'}
+      </span>
+      {cleanCustomAnnouncement && (
+        <>
+          <span className="text-yellow-400" aria-hidden="true">✦</span>
+          <span className="text-yellow-200" key={`${keyPrefix}-custom`}>
+            ✨ {cleanCustomAnnouncement}
+          </span>
+        </>
+      )}
+    </span>
+  );
+
+  const noticeTickerSlot = (
+    <div
+      className="rounded-xl bg-gradient-to-r from-pink-500 via-amber-400 to-emerald-400 p-[1.5px] shadow-lg"
+      role="region"
+      aria-label={lang === 'bn' ? 'প্রিমিয়াম নোটিশ' : 'Premium Notice'}
+    >
+      <div className="rounded-[10.5px] bg-gradient-to-r from-[#281136] via-[#111f3f] to-[#0e2a30] flex items-center gap-2 px-2 py-1.5 sm:px-2.5 sm:py-2 overflow-hidden">
+        {/* Vibrant Pinned Notice Badge */}
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 text-white text-[10px] sm:text-xs font-extrabold tracking-wide shrink-0 shadow-md">
+          <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" aria-hidden="true" />
+          <Megaphone className="w-3.5 h-3.5 shrink-0" />
+          <span>{lang === 'bn' ? 'নোটিশ' : 'NOTICE'}</span>
+        </span>
+
+        {/* Colorful Smooth Scrolling Marquee Text */}
+        <div className="notice-marquee-wrapper flex-1 min-w-0">
+          <div className="notice-marquee-track text-xs sm:text-[13px] font-bold">
+            {renderNoticeSegments('a')}
+            <span aria-hidden="true" className="inline-flex shrink-0">
+              {renderNoticeSegments('b')}
+            </span>
+          </div>
+        </div>
+
+        {/* Vibrant Pinned Quick Contact Icons */}
+        <div className="flex items-center gap-1 shrink-0">
+          <a
+            href={buildWhatsappUrl(
+              lang === 'bn'
+                ? `আসসালামু আলাইকুম, বিকাশ (${bkashNumber}) পেমেন্ট ও সাবস্ক্রিপশন সম্পর্কে জানতে চাই।`
+                : `Hello, I need help with bKash (${bkashNumber}) subscription activation.`,
+            )}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="WhatsApp"
+            title={`WhatsApp (${bkashNumber})`}
+            className="w-7 h-7 rounded-lg bg-gradient-to-br from-emerald-400 to-green-600 hover:from-emerald-300 hover:to-green-500 text-white flex items-center justify-center shadow-sm transition-colors"
+          >
+            <MessageCircle className="w-3.5 h-3.5" />
+          </a>
+          <a
+            href="tel:+8809611290610"
+            aria-label={lang === 'bn' ? 'কল করুন' : 'Call'}
+            title="+8809611290610"
+            className="w-7 h-7 rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 hover:from-sky-300 hover:to-blue-500 text-white flex items-center justify-center shadow-sm transition-colors"
+          >
+            <Phone className="w-3.5 h-3.5" />
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <div className="relative min-h-screen app-shell-bg text-slate-100 flex flex-col overflow-x-clip">
-      {/* Bright Colorful Rose, Flower & Tropical Fruit Background Layer */}
+      {/* Classic Bright Floral & Fruit Ambient Backdrop (optimized GPU layer) */}
       {!hasCustomSolidBg && (
-        <div
-          aria-hidden="true"
-          className="fixed inset-0 z-0 pointer-events-none overflow-hidden select-none"
-        >
+        <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
           <img
             src={floralFruitBg}
             alt=""
-            className="w-full h-full object-cover object-center opacity-100"
+            decoding="async"
+            fetchPriority="low"
+            className="w-full h-full object-cover"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#120d26]/40 via-[#0e1026]/32 to-[#0b1024]/48" />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#0a1020]/42 via-[#0c1326]/32 to-[#090d1a]/56" />
         </div>
       )}
 
-      {/* Strict 3-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-40 h-[68px] app-surface-header backdrop-blur-md border-b border-white/15 px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-3 sm:gap-6">
-        {/* Zone 1: Single-element Brand Wordmark */}
+      {/* Classic 3-Zone Top Navigation Header (no backdrop-blur for smooth Android performance) */}
+      <header className="sticky top-0 z-40 h-[68px] app-surface-header border-b px-3 sm:px-6 flex items-center justify-between gap-3">
         <a
           href="/"
           onClick={(e) => {
             e.preventDefault();
             resetFilters();
           }}
-          className="inline-flex items-center gap-2 sm:gap-2.5 font-display text-[13px] leading-tight sm:text-lg sm:leading-normal font-bold tracking-tight text-white min-w-0 shrink"
+          className="inline-flex items-center gap-2.5 font-display text-sm sm:text-base font-bold tracking-tight text-white min-w-0 shrink"
+          aria-label={brandName}
         >
           <img
             src={brandLogoUrl}
             alt={brandName}
-            className="w-9 h-9 rounded-xl object-cover border-2 border-amber-400/60 shadow-md shrink-0"
+            decoding="async"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover border border-amber-400/55 shadow-md shrink-0"
           />
-          <span className="line-clamp-2 sm:line-clamp-1 sm:truncate">{brandName}</span>
+          <span className="truncate">{brandName}</span>
         </a>
 
-        {/* Zone 2: 5 Concise Single-Line Text Nav Links */}
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
+        <nav className="hidden md:flex items-center gap-1" aria-label="Primary navigation">
           <button
             type="button"
-            onClick={() => applyQuickNav('all')}
-            className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-              activeNavKey === 'all'
-                ? 'border-amber-400 text-white'
-                : 'border-transparent text-slate-400 hover:text-white'
+            onClick={() => {
+              applyQuickNav('all');
+              scrollToDirectory();
+            }}
+            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+              viewMode === 'catalog' && selectedCountry === 'ALL' && selectedCategory === 'ALL'
+                ? 'bg-amber-500/20 text-amber-300'
+                : 'text-slate-300 hover:text-white hover:bg-white/5'
             }`}
           >
             {t.navAll}
           </button>
           <button
             type="button"
-            onClick={() => applyQuickNav('bd')}
-            className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-              activeNavKey === 'bd'
-                ? 'border-amber-400 text-white'
-                : 'border-transparent text-slate-400 hover:text-white'
+            onClick={() => {
+              applyQuickNav('bd');
+              scrollToDirectory();
+            }}
+            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+              viewMode === 'catalog' && selectedCountry === 'BD'
+                ? 'bg-amber-500/20 text-amber-300'
+                : 'text-slate-300 hover:text-white hover:bg-white/5'
             }`}
           >
             {t.navBangladesh}
           </button>
           <button
             type="button"
-            onClick={() => applyQuickNav('sports')}
-            className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-              activeNavKey === 'sports'
-                ? 'border-amber-400 text-white'
-                : 'border-transparent text-slate-400 hover:text-white'
+            onClick={() => {
+              setSportsScheduleOpen(true);
+              window.setTimeout(() => {
+                document.getElementById('live-sports-schedule')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }, 80);
+            }}
+            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+              sportsScheduleOpen || (viewMode === 'catalog' && selectedCategory === 'sports')
+                ? 'bg-emerald-500/20 text-emerald-300'
+                : 'text-slate-300 hover:text-white hover:bg-white/5'
             }`}
           >
             {t.navSports}
           </button>
           <button
             type="button"
-            onClick={() => applyQuickNav('news')}
-            className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-              activeNavKey === 'news'
-                ? 'border-amber-400 text-white'
-                : 'border-transparent text-slate-400 hover:text-white'
+            onClick={() => {
+              applyQuickNav('news');
+              scrollToDirectory();
+            }}
+            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+              viewMode === 'catalog' && selectedCategory === 'news'
+                ? 'bg-amber-500/20 text-amber-300'
+                : 'text-slate-300 hover:text-white hover:bg-white/5'
             }`}
           >
             {t.navNews}
@@ -3139,28 +1747,38 @@ export default function App() {
           <button
             type="button"
             onClick={() => openSubscribe('plans')}
-            className="py-1 border-b-2 border-transparent text-amber-300 hover:text-amber-200 transition-colors whitespace-nowrap shrink-0"
+            className="px-3 py-1.5 rounded-lg text-sm font-medium text-slate-300 hover:text-amber-300 hover:bg-white/5 transition-colors whitespace-nowrap"
           >
             {t.navPlans}
           </button>
         </nav>
 
-        {/* Zone 3: 1 Primary CTA Action — Direct App Download */}
-        <div className="shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setAdminModalOpen(true)}
+            title={t.adminPanelBtn}
+            aria-label={t.adminPanelBtn}
+            className="inline-flex items-center gap-1.5 px-2.5 py-2 sm:px-3 rounded-xl bg-[#1A1F2B] hover:bg-[#232A3A] border border-amber-400/45 text-amber-300 text-xs sm:text-sm font-semibold shadow-sm transition-colors whitespace-nowrap shrink-0"
+          >
+            <Shield className="w-4 h-4 shrink-0" />
+            <span className="hidden sm:inline">{lang === 'bn' ? 'অ্যাডমিন' : 'Admin'}</span>
+          </button>
           <button
             type="button"
             onClick={() => openDownload()}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 text-xs sm:text-sm font-bold shadow-md shadow-amber-500/20 transition-all whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-2 sm:px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold shadow-md transition-colors whitespace-nowrap shrink-0"
           >
-            <Download className="w-4 h-4" />
-            <span>{t.downloadApp}</span>
+            <Download className="w-4 h-4 shrink-0" />
+            <span className="hidden sm:inline">{t.downloadApp}</span>
+            <span className="sm:hidden">{lang === 'bn' ? 'ডাউনলোড' : 'App'}</span>
           </button>
         </div>
       </header>
 
       {/* Main Workspace Container */}
       <div className="relative z-10 flex-1 flex min-w-0">
-        {/* Persistent Country Sidebar */}
+        {/* Persistent Country Sidebar (lg+) & Mobile Country Drawer */}
         <CountrySidebar
           countries={countries}
           selectedCountry={selectedCountry}
@@ -3175,9 +1793,8 @@ export default function App() {
           onCloseMobile={() => setMobileSidebarOpen(false)}
         />
 
-        {/* Primary Player & Channel Guide Viewport */}
-        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 pt-0 pb-6 sm:pt-0 sm:pb-5 max-w-[1320px] mx-auto w-full">
-          {/* Dominant Focal Anchor: Live Video Player (Flush With Header) */}
+        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 pt-0 sm:pt-4 pb-12 max-w-[1440px] mx-auto w-full">
+          {/* Flush Full-Width Classic Live TV Player */}
           <VideoPlayer
             channel={activeChannel}
             lang={lang}
@@ -3202,28 +1819,139 @@ export default function App() {
             trialTotalMinutes={appSettings?.trialMinutes ?? 5}
             brandName={brandName}
             brandLogoUrl={brandLogoUrl}
+            noticeSlot={noticeTickerSlot}
+            onOpenSportsSchedule={() => {
+              setSportsScheduleOpen(true);
+              window.setTimeout(() => {
+                document.getElementById('live-sports-schedule')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }, 80);
+            }}
           />
 
-          {/* All-In-One Entertainment Hub (Directly Below Player) */}
-          <section className="mt-4 space-y-2.5" aria-label={lang === 'bn' ? 'সব বিনোদন অপশন' : 'All-In-One Live Hub'}>
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                <h2 className="font-display text-xs sm:text-sm font-bold tracking-wide uppercase text-white truncate">
-                  {lang === 'bn' ? 'এক অ্যাপেই সবকিছু — টিভি, খেলা ও সিনেমা' : 'All-In-One Live Hub'}
+          {/* Account Status & Admin Panel Strip (moved higher up directly below player!) */}
+          <section className="mt-3 rounded-xl bg-[#0e1526]/86 border border-white/15 px-3.5 py-2.5 sm:px-4 flex flex-wrap items-center justify-between gap-2.5 shadow-md">
+            <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm min-w-0">
+              {authSession?.role === 'admin' ? (
+                <span className="inline-flex items-center gap-1.5 text-amber-300 font-semibold">
+                  <Shield className="w-4 h-4 shrink-0" />
+                  <span>{t.adminFreeBadge}</span>
+                </span>
+              ) : authSession?.role === 'device' ? (
+                <span className="inline-flex items-center gap-1.5 text-emerald-300 font-semibold">
+                  <Smartphone className="w-4 h-4 shrink-0" />
+                  <span>{t.adminDeviceFreeBadge}</span>
+                </span>
+              ) : authSession?.role === 'trial' ? (
+                <span className="inline-flex items-center gap-1.5 text-amber-200 font-semibold tabular-nums">
+                  <Clock className="w-4 h-4 shrink-0" />
+                  <span>
+                    {t.trialActiveLabel} · {formatTrialCountdown(trialRemainingSec)}
+                  </span>
+                </span>
+              ) : authSession?.role === 'subscriber' ? (
+                <span className="inline-flex items-center gap-1.5 text-emerald-300 font-semibold tabular-nums">
+                  <UserCheck className="w-4 h-4 shrink-0" />
+                  <span>
+                    {authSession.phone} · {getDaysLeft(authSession.expiresAt)} {t.daysLeft}
+                  </span>
+                </span>
+              ) : (
+                <span className="text-slate-100 font-medium text-xs sm:text-sm">
+                  {brandTagline}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setSportsScheduleOpen((v) => !v);
+                  if (!sportsScheduleOpen) {
+                    window.setTimeout(() => {
+                      document.getElementById('live-sports-schedule')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }, 80);
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors whitespace-nowrap ${
+                  sportsScheduleOpen
+                    ? 'bg-emerald-500 border-emerald-300 text-slate-950'
+                    : 'bg-emerald-500/20 hover:bg-emerald-500/35 border-emerald-400/50 text-emerald-200'
+                }`}
+              >
+                <Trophy className="w-3.5 h-3.5" />
+                <span>{lang === 'bn' ? 'খেলার সূচি' : 'Match Fixtures'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openSubscribe('plans')}
+                className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors whitespace-nowrap"
+              >
+                {t.navPlans}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAdminModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1A1F2B] hover:bg-[#232A3A] border border-amber-400/45 text-xs font-bold text-amber-300 transition-colors whitespace-nowrap"
+              >
+                <Shield className="w-3.5 h-3.5" />
+                <span>{t.adminPanelBtn}</span>
+              </button>
+              {authSession && (
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 border border-red-400/40 text-xs font-medium text-red-100 transition-colors whitespace-nowrap"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>{t.logout}</span>
+                </button>
+              )}
+            </div>
+          </section>
+
+          {/* Maintenance Alert */}
+          {appSettings?.maintenanceMode && (
+            <div className="mt-4 rounded-xl bg-red-500/20 border border-red-400/50 px-4 py-3 text-xs sm:text-sm font-semibold text-red-100">
+              {lang === 'bn'
+                ? 'জরুরি নোটিশ: অ্যাপে বর্তমানে মেইনটেনেন্স চলছে — কিছু চ্যানেল সাময়িকভাবে বন্ধ থাকতে পারে।'
+                : 'Notice: Maintenance mode is active — some channels may be temporarily unavailable.'}
+            </div>
+          )}
+
+          {/* Real Live & Upcoming Sports Fixtures Panel (lazy-loaded on open) */}
+          {sportsScheduleOpen && (
+            <Suspense fallback={null}>
+              <LiveSportsSchedule
+                open={sportsScheduleOpen}
+                lang={lang}
+                onClose={() => setSportsScheduleOpen(false)}
+                onWatchSportsChannels={(match) => {
+                  void handleWatchLiveMatch(match);
+                }}
+              />
+            </Suspense>
+          )}
+
+          {/* Classic All-In-One Live Hub (3-column primary row matching classic screenshot!) */}
+          <section className="mt-4" aria-label={lang === 'bn' ? 'সব ক্যাটাগরি হাব' : 'All-In-One Live Hub'}>
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-sm" aria-hidden="true" />
+                <h2 className="font-display text-sm sm:text-base font-extrabold tracking-wide uppercase text-white drop-shadow">
+                  {lang === 'bn' ? 'অল-ইন-ওয়ান লাইভ হাব' : 'ALL-IN-ONE LIVE HUB'}
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={scrollToDirectory}
-                className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-amber-300 hover:text-amber-200 whitespace-nowrap shrink-0"
+                className="text-xs font-semibold text-amber-300 hover:text-amber-200 drop-shadow whitespace-nowrap"
               >
-                <span>{lang === 'bn' ? 'চ্যানেল দেখুন' : 'Browse List'}</span>
-                <ChevronDown className="w-3.5 h-3.5" />
+                {lang === 'bn' ? 'চ্যানেল তালিকা ↓' : 'Browse List ↓'}
               </button>
             </div>
 
-            {/* Primary 3 Spotlight Cards: ALL LIVE CHANNEL, LIVE SPORTS, MOVIE */}
+            {/* 3 Primary Highlight Cards — 3-column grid on mobile too! */}
             <div className="grid grid-cols-3 gap-2 sm:gap-3">
               {hubPrimaryItems.map((item) => {
                 const Icon = item.Icon;
@@ -3232,46 +1960,53 @@ export default function App() {
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => selectHub(item.id)}
-                    className={`group relative overflow-hidden rounded-2xl border bg-gradient-to-br p-2.5 sm:p-3.5 text-left transition-all cursor-pointer ${
+                    onClick={() => {
+                      if (item.id === 'sports') {
+                        setSportsScheduleOpen(true);
+                        selectHub('sports');
+                        window.setTimeout(() => {
+                          document.getElementById('live-sports-schedule')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }, 80);
+                      } else {
+                        selectHub(item.id);
+                        scrollToDirectory();
+                      }
+                    }}
+                    className={`rounded-2xl border p-2.5 sm:p-4 text-left flex flex-col justify-between gap-2.5 bg-gradient-to-br transition-all shadow-lg ${
                       active ? item.activeClass : item.idleClass
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-1.5 mb-1.5 sm:mb-2">
+                    <div className="flex items-center justify-between gap-1.5 w-full">
                       <span
-                        className={`inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl shrink-0 ${
-                          active ? 'bg-slate-950/20 text-slate-950' : item.iconIdleClass
+                        className={`w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                          active ? 'bg-black/15 text-slate-950' : item.iconIdleClass
                         }`}
                       >
                         <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
                       </span>
-                      {item.count > 0 && (
-                        <span
-                          className={`font-mono tabular-nums text-[10px] sm:text-xs font-bold px-1.5 py-0.5 rounded-md ${
-                            active ? 'bg-slate-950/20 text-slate-950' : 'bg-black/35 text-slate-200'
-                          }`}
-                        >
-                          {item.count.toLocaleString()}
-                        </span>
-                      )}
+                      <span
+                        className={`font-mono tabular-nums text-[10px] sm:text-xs font-bold px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-md shrink-0 ${
+                          active ? 'bg-black/15 text-slate-950' : 'bg-black/35 text-white/95'
+                        }`}
+                      >
+                        {item.count.toLocaleString()}
+                      </span>
                     </div>
-                    <p className="font-display text-[11px] sm:text-sm font-extrabold leading-tight tracking-tight">
-                      {item.label}
-                    </p>
-                    <p
-                      className={`hidden sm:block text-[11px] mt-0.5 leading-snug ${
-                        active ? 'text-slate-900/80 font-medium' : 'text-slate-300/80'
-                      }`}
-                    >
-                      {item.sub}
-                    </p>
+                    <div className="min-w-0">
+                      <p className="font-display text-[11px] sm:text-sm md:text-base font-extrabold leading-tight line-clamp-1 uppercase">
+                        {item.label}
+                      </p>
+                      <p className={`hidden sm:block text-[11px] truncate mt-0.5 ${active ? 'text-slate-900/80 font-medium' : 'text-slate-200'}`}>
+                        {item.sub}
+                      </p>
+                    </div>
                   </button>
                 );
               })}
             </div>
 
-            {/* Secondary Hub Grid: Series, Kids, News, Music, Comedy, Documentary, Islamic, Entertainment, Favorites */}
-            <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-1.5 sm:gap-2">
+            {/* 9 Secondary Category Cards (3x3 on mobile over the floral backdrop!) */}
+            <div className="mt-2.5 grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2">
               {hubSecondaryItems.map((item) => {
                 const Icon = item.Icon;
                 const active =
@@ -3282,466 +2017,232 @@ export default function App() {
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => selectHub(item.id)}
-                    className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 sm:py-2.5 text-center transition-all cursor-pointer ${
+                    onClick={() => {
+                      selectHub(item.id);
+                      scrollToDirectory();
+                    }}
+                    className={`rounded-2xl border px-2 py-2.5 flex flex-col items-center justify-center gap-1.5 text-center transition-all shadow-md ${
                       active
-                        ? `${item.activeRing} font-bold shadow-md`
-                        : 'bg-[#131720]/90 hover:bg-[#1B2232] border-white/10 text-slate-200'
+                        ? item.activeRing
+                        : 'bg-[#101624]/82 hover:bg-[#192238]/92 border-white/12 text-slate-100'
                     }`}
                   >
                     <span
-                      className={`inline-flex h-7 w-7 items-center justify-center rounded-lg ${
-                        active ? 'bg-slate-950/20 text-slate-950' : item.accent
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                        active ? 'bg-black/15 text-slate-950' : item.accent
                       }`}
                     >
-                      <Icon className={`w-3.5 h-3.5 ${item.id === 'favorites' && active ? 'fill-slate-950' : ''}`} />
+                      <Icon className="w-4 h-4" />
                     </span>
-                    <span className="text-[10.5px] sm:text-[11px] font-bold leading-tight truncate max-w-full">
+                    <span className="text-[10.5px] sm:text-[11px] font-bold leading-tight line-clamp-1">
                       {item.label}
                     </span>
-                    {item.count > 0 && (
-                      <span
-                        className={`font-mono tabular-nums text-[9.5px] leading-none ${
-                          active ? 'text-slate-900/80 font-semibold' : 'text-slate-400'
-                        }`}
-                      >
-                        {item.count.toLocaleString()}
-                      </span>
-                    )}
+                    <span
+                      className={`font-mono tabular-nums text-[10px] ${
+                        active ? 'text-slate-950/80 font-semibold' : 'text-slate-300'
+                      }`}
+                    >
+                      {item.count.toLocaleString()}
+                    </span>
                   </button>
                 );
               })}
             </div>
           </section>
 
-          {/* Account Status & Quick Actions Bar */}
-          <div className="mt-4 mb-3 flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
-            <div className="flex flex-wrap items-center gap-2.5 text-xs">
-              {authSession?.role === 'admin' ? (
-                <span className="inline-flex items-center gap-1.5 text-amber-300 font-medium">
-                  <Shield className="w-3.5 h-3.5" />
-                  {t.adminFreeBadge}
-                </span>
-              ) : authSession?.role === 'device' ? (
-                <span className="inline-flex items-center gap-1.5 text-emerald-300 font-medium">
-                  <Smartphone className="w-3.5 h-3.5" />
-                  <span>{t.adminDeviceFreeBadge}</span>
-                </span>
-              ) : authSession?.role === 'trial' ? (
-                <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-bold tabular-nums text-xs sm:text-sm ${
-                    trialRemainingSec <= 60
-                      ? 'bg-red-600/90 border-red-300/80 text-white animate-pulse'
-                      : 'bg-amber-500/25 border-amber-400/70 text-amber-200'
-                  }`}
-                >
-                  <Clock className="w-4 h-4 shrink-0" />
-                  <span>{t.trialActiveLabel}</span>
-                  <span aria-hidden="true" className="opacity-60">·</span>
-                  <span className="font-mono font-extrabold text-white tracking-wider">
-                    {formatTrialCountdown(trialRemainingSec)}
-                  </span>
-                  <span>{t.trialRemaining}</span>
-                </span>
-              ) : authSession?.role === 'subscriber' ? (
-                <span className="inline-flex items-center gap-1.5 text-emerald-300 font-medium tabular-nums">
-                  <UserCheck className="w-3.5 h-3.5" />
-                  <span className="font-mono">{authSession.phone}</span>
-                  <span aria-hidden="true" className="text-slate-600">·</span>
-                  <span>
-                    {getDaysLeft(authSession.expiresAt)} {t.daysLeft}
-                  </span>
-                </span>
-              ) : (
-                <span className="text-slate-400">
-                  {t.freeForever}
-                </span>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setAdminModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#131720] hover:bg-[#1A202D] border border-white/10 text-xs font-medium text-amber-300 transition-colors whitespace-nowrap"
-              >
-                <Shield className="w-3.5 h-3.5" />
-                {t.adminPanelBtn}
-              </button>
-
-              {authSession && (
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#131720] hover:bg-[#1A202D] border border-white/10 text-xs font-medium text-slate-300 hover:text-white transition-colors whitespace-nowrap"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  {t.logout}
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Dynamic Admin Announcement / Maintenance Banner (Below Player) */}
-          {(appSettings?.maintenanceMode || (appSettings?.announcementEnabled && appSettings.announcementText)) && (
-            <div className="mb-4 space-y-2">
-              {appSettings.maintenanceMode && (
-                <div className="rounded-xl bg-gradient-to-r from-red-500/25 via-rose-500/20 to-amber-500/15 border border-red-400/50 px-4 py-3 text-sm font-semibold text-red-100">
-                  {lang === 'bn'
-                    ? 'জরুরি নোটিশ: অ্যাপে বর্তমানে মেইনটেনেন্স চলছে — কিছু চ্যানেল সাময়িকভাবে বন্ধ থাকতে পারে।'
-                    : 'Notice: Maintenance mode is active — some channels may be temporarily unavailable.'}
-                </div>
-              )}
-              {appSettings.announcementEnabled && appSettings.announcementText && (() => {
-                const rawText = appSettings.announcementText.trim();
-                const isDefaultWelcome =
-                  !rawText ||
-                  rawText.includes('স্বাগতম!') ||
-                  rawText.includes('ফ্রি ট্রায়াল চালু করুন') ||
-                  rawText.includes('ট্রায়াল চালু করুন') ||
-                  rawText.includes('Start your free trial') ||
-                  rawText.includes('Start your trial') ||
-                  rawText.includes('09611290610');
-                const sanitizedAnnouncementText = rawText
-                  .replace(/সম্পূর্ণ\s+ফ্রিতে\s*/g, '')
-                  .replace(/ফ্রি\s+ট্রায়াল/g, 'ট্রায়াল')
-                  .replace(/ফ্রি\s*/g, '')
-                  .replace(/\bfree\s+trial\b/gi, 'Trial')
-                  .replace(/\bfree\s+/gi, '');
-                const waDigits = (appSettings.supportWhatsapp || '+8801842630091').replace(/[^0-9]/g, '');
-                const waMessage =
-                  lang === 'bn'
-                    ? 'আসসালামু আলাইকুম, লাইভ টিভি ট্রায়াল/পেমেন্ট বিষয়ে সহায়তা চাই।'
-                    : 'Hello, I need help with the Live TV trial or subscription payment.';
-                const waHref = waDigits
-                  ? `https://wa.me/${waDigits}?text=${encodeURIComponent(waMessage)}`
-                  : buildWhatsappUrl(waMessage);
-                const callDisplay = '+8809611290610';
-                const callHref = 'tel:+8809611290610';
-
-                return (
-                  <div className="relative overflow-hidden rounded-2xl p-[1.5px] bg-gradient-to-r from-amber-400 via-fuchsia-500 to-emerald-400 shadow-lg shadow-fuchsia-950/25">
-                    <div className="relative rounded-[14.5px] bg-gradient-to-r from-[#1f1635] via-[#181e3a] to-[#0f2b2d] px-4 py-3.5 sm:px-5 sm:py-4">
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 rounded-[14.5px] bg-[radial-gradient(circle_at_92%_0%,rgba(217,70,239,0.22),transparent_42%),radial-gradient(circle_at_8%_100%,rgba(251,191,36,0.18),transparent_42%)]"
-                      />
-
-                      <div className="relative flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                        <div className="flex items-start gap-3 min-w-0">
-                          <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-pink-500 text-slate-950 shadow-md shadow-amber-500/25">
-                            <Sparkles className="w-4 h-4" />
-                          </span>
-                          <div className="min-w-0 space-y-1">
-                            {isDefaultWelcome ? (
-                              lang === 'bn' ? (
-                                <>
-                                  <p className="text-[13.5px] sm:text-[15px] font-bold leading-snug text-white">
-                                    যেকোনো চ্যানেল দেখতে{' '}
-                                    <span className="text-amber-300">ডেমো ট্রায়াল</span> চালু করুন, আর
-                                    স্থায়ীভাবে উপভোগ করতে{' '}
-                                    <span className="text-emerald-300">পেমেন্ট</span> করুন।
-                                  </p>
-                                  <p className="text-xs sm:text-[13px] text-slate-200/90 leading-snug">
-                                    যেকোনো সহায়তায়{' '}
-                                    <span className="font-semibold text-emerald-300">হোয়াটসঅ্যাপ</span>{' '}
-                                    অথবা{' '}
-                                    <span className="font-semibold text-sky-300">সরাসরি কল</span> করে
-                                    আমাদের সাথে যোগাযোগ করুন।
-                                  </p>
-                                </>
-                              ) : (
-                                <>
-                                  <p className="font-display text-[14px] sm:text-[15.5px] font-bold leading-snug text-white">
-                                    Start your <span className="text-amber-300">Demo Trial</span> to watch
-                                    any channel, or <span className="text-emerald-300">Subscribe</span> for
-                                    permanent access.
-                                  </p>
-                                  <p className="text-xs sm:text-[13px] text-slate-200/90 leading-snug">
-                                    Need help? Reach us anytime on{' '}
-                                    <span className="font-semibold text-emerald-300">WhatsApp</span> or{' '}
-                                    <span className="font-semibold text-sky-300">Direct Call</span>.
-                                  </p>
-                                </>
-                              )
-                            ) : (
-                              <p className="font-display text-[13.5px] sm:text-[15px] font-semibold leading-snug text-amber-50">
-                                {sanitizedAnnouncementText}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 shrink-0 pl-11 lg:pl-0">
-                          <a
-                            href={waHref}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 px-3 py-1.5 text-xs sm:text-[13px] font-bold text-slate-950 shadow-md shadow-emerald-950/40 transition-all whitespace-nowrap"
-                          >
-                            <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                            <span>WhatsApp:</span>
-                            <span className="font-mono tracking-tight">+88018-42630091</span>
-                          </a>
-                          <a
-                            href={callHref}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 px-3 py-1.5 text-xs sm:text-[13px] font-bold text-white shadow-md shadow-indigo-950/40 transition-all whitespace-nowrap"
-                          >
-                            <Phone className="w-3.5 h-3.5 shrink-0" />
-                            <span>{lang === 'bn' ? 'কল করুন:' : 'Call:'}</span>
-                            <span className="font-mono tracking-tight">{callDisplay}</span>
-                          </a>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
-          )}
-
-          {/* Recently Watched Strip (if available) */}
+          {/* Recently Watched Strip */}
           {recentChannels.length > 1 && (
-            <section className="mt-6" aria-label={t.recentlyWatched}>
-              <h2 className="text-xs font-semibold text-slate-400 mb-3">
+            <section className="mt-5" aria-label={t.recentlyWatched}>
+              <h2 className="font-display text-sm font-semibold text-slate-300 mb-2">
                 {t.recentlyWatched}
               </h2>
-              <div className="flex items-center gap-2.5 overflow-x-auto pb-2">
-                {recentChannels.map((ch) => (
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                {recentChannels.slice(0, 10).map((ch) => (
                   <button
                     key={`recent-${ch.id}`}
                     type="button"
                     onClick={() => selectChannel(ch)}
-                    className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border text-left transition-colors shrink-0 ${
+                    className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-left transition-colors shrink-0 ${
                       activeChannel?.id === ch.id
-                        ? 'bg-[#1A202C] border-amber-500/50 text-white'
-                        : 'bg-[#131720] hover:bg-[#191F2C] border-white/10 text-slate-200'
+                        ? 'bg-amber-500/15 border-amber-400/50 text-white'
+                        : 'bg-[#11151E]/95 hover:bg-[#192030] border-white/10 text-slate-200'
                     }`}
                   >
                     <ChannelLogo src={ch.logo} name={ch.name} size="sm" />
-                    <div className="min-w-0 max-w-[140px]">
-                      <p className="text-xs font-medium truncate">{ch.name}</p>
-                      <p className="text-[11px] text-slate-400 truncate">
-                        {ch.countryFlag} {ch.countryName}
-                      </p>
-                    </div>
+                    <span className="text-xs font-medium truncate max-w-[110px]">
+                      {ch.name}
+                    </span>
                   </button>
                 ))}
               </div>
             </section>
           )}
 
-          {/* Workspace Filter & Search Toolbar */}
-          <section className="mt-6 space-y-4">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-              {/* Search + Mobile Country Button */}
-              <div className="flex items-center gap-2.5 flex-1 max-w-xl">
+          {/* Search + Mobile Countries + Language Switch + Custom M3U Toolbar */}
+          <div className="mt-5 flex flex-wrap items-center gap-2.5">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder={t.searchChannels}
+                className="w-full h-10 rounded-lg bg-[#11151E]/95 border border-white/10 pl-9 pr-9 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-amber-400 transition-colors"
+              />
+              {searchInput && (
                 <button
                   type="button"
-                  onClick={() => setMobileSidebarOpen(true)}
-                  className="lg:hidden inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-[#131720] border border-white/10 text-xs font-medium text-slate-200 hover:bg-[#1A1F2B] whitespace-nowrap shrink-0"
+                  onClick={() => setSearchInput('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white"
+                  aria-label="Clear search"
                 >
-                  <Globe className="w-4 h-4 text-amber-400" />
-                  <span>
-                    {selectedCountry === 'ALL'
-                      ? t.allCountries
-                      : `${activeCountryObj?.flag ?? ''} ${activeCountryObj?.name ?? selectedCountry}`}
-                  </span>
-                </button>
-
-                <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={searchInput}
-                    onChange={(e) => setSearchInput(e.target.value)}
-                    placeholder={t.searchChannels}
-                    className="w-full bg-[#131720] border border-white/10 rounded-lg pl-10 pr-9 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-500"
-                  />
-                  {searchInput && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchInput('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white"
-                      aria-label="Clear search"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Right Workspace Controls: Language Toggle & Custom M3U */}
-              <div className="flex items-center justify-between md:justify-end gap-2.5 shrink-0">
-                <div className="flex items-center gap-1 p-1 bg-[#131720] border border-white/10 rounded-lg">
-                  <button
-                    type="button"
-                    onClick={() => setLang('bn')}
-                    className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                      lang === 'bn' ? 'bg-[#222938] text-white' : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    বাংলা
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLang('en')}
-                    className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                      lang === 'en' ? 'bg-[#222938] text-white' : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    EN
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setAddModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#131720] hover:bg-[#1A1F2B] border border-white/10 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
-                >
-                  <Plus className="w-3.5 h-3.5 text-amber-400" />
-                  <span>{t.addCustom.replace(/^\+\s*/, '')}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Quick Country Filter Bar (works inside Sports, Movies, All Live, etc.) */}
-            {viewMode === 'catalog' && (
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                {QUICK_COUNTRIES.map((c) => {
-                  const active = selectedCountry === c.code;
-                  return (
-                    <button
-                      key={c.code}
-                      type="button"
-                      onClick={() => {
-                        setSelectedCountry(c.code);
-                        setPage(1);
-                      }}
-                      className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 border ${
-                        active
-                          ? 'bg-amber-500 text-slate-950 border-amber-400'
-                          : 'bg-[#131720] text-slate-300 hover:text-white hover:bg-[#1A1F2B] border-white/10'
-                      }`}
-                    >
-                      <span>{c.flag}</span>
-                      <span>{lang === 'bn' ? c.labelBn : c.labelEn}</span>
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() => setMobileSidebarOpen(true)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 border bg-[#131720] hover:bg-[#1A1F2B] text-amber-300 border-amber-500/30"
-                >
-                  <Globe className="w-3.5 h-3.5" />
-                  <span>{lang === 'bn' ? 'আরও দেশ' : 'More'}</span>
-                </button>
-              </div>
-            )}
-
-            {/* Extra Genres Row */}
-            {viewMode === 'catalog' && (
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                <span className="text-[11px] font-medium text-slate-400 shrink-0 pr-1">
-                  {lang === 'bn' ? 'আরও:' : 'More:'}
-                </span>
-                {EXTRA_CATEGORIES.map((catId) => {
-                  const active = selectedCategory === catId;
-                  const count = categoryCountMap.get(catId);
-                  const label = t.categories[catId] ?? catId;
-                  return (
-                    <button
-                      key={catId}
-                      type="button"
-                      onClick={() => {
-                        setViewMode('catalog');
-                        setSelectedCategory(catId);
-                        setPage(1);
-                      }}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 border ${
-                        active
-                          ? 'bg-amber-500/25 text-amber-200 border-amber-400/60 font-semibold'
-                          : 'bg-[#131720]/75 text-slate-300 hover:text-white hover:bg-[#1A1F2B] border-white/10'
-                      }`}
-                    >
-                      {label}
-                      {count ? <span className="ml-1 font-mono text-[10px] text-slate-400">{count}</span> : null}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          {/* Directory Heading & Count */}
-          <div id="channel-directory" className="mt-6 mb-3 flex flex-wrap items-center justify-between gap-2.5 scroll-mt-20">
-            <div className="flex flex-wrap items-center gap-2 text-sm text-slate-300">
-              <Tv className="w-4 h-4 text-amber-400 shrink-0" />
-              <span className="font-bold text-amber-300">{activeCategoryLabel}</span>
-              {viewMode === 'catalog' && (
-                <>
-                  <span aria-hidden="true" className="text-slate-600">
-                    ·
-                  </span>
-                  <span className="font-medium text-white">
-                    {selectedCountry === 'ALL'
-                      ? t.allCountries
-                      : `${activeCountryObj?.flag ?? ''} ${activeCountryObj?.name ?? selectedCountry}`}
-                  </span>
-                </>
-              )}
-              <span aria-hidden="true" className="text-slate-600">
-                ·
-              </span>
-              <span className="font-mono tabular-nums text-xs text-slate-400">
-                {viewMode === 'favorites' ? displayedChannels.length : totalFiltered}{' '}
-                {t.channelsAvailable}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {displayedChannels.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setReorderMode((m) => !m);
-                    setEditingPosId(null);
-                    setPosInput('');
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
-                    reorderMode
-                      ? 'bg-amber-500 border-amber-400 text-slate-950'
-                      : 'bg-[#131720] hover:bg-[#1B212E] border-white/15 text-slate-200'
-                  }`}
-                >
-                  {reorderMode ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" />
-                      <span>{lang === 'bn' ? 'সম্পন্ন' : 'Done'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <ArrowUpDown className="w-3.5 h-3.5 text-amber-400" />
-                      <span>{lang === 'bn' ? 'সাজান' : 'Reorder'}</span>
-                    </>
-                  )}
+                  <X className="w-3.5 h-3.5" />
                 </button>
               )}
+            </div>
 
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen(true)}
+              className="lg:hidden inline-flex items-center gap-1.5 h-10 px-3 rounded-lg bg-[#11151E]/95 hover:bg-[#192030] border border-white/10 text-xs font-semibold text-slate-200 whitespace-nowrap"
+            >
+              <Globe className="w-4 h-4 text-amber-400" />
+              <span>{t.countries}</span>
+            </button>
+
+            <div className="flex items-center gap-1 p-1 h-10 bg-[#11151E]/95 border border-white/10 rounded-lg shrink-0">
               <button
                 type="button"
-                onClick={() => applyQuickNav(viewMode === 'favorites' ? 'all' : 'favorites')}
-                className="hidden sm:inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-amber-300 transition-colors"
+                onClick={() => setLang('bn')}
+                className={`px-2.5 h-full text-xs font-semibold rounded-md transition-colors ${
+                  lang === 'bn' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
+                }`}
               >
-                <Heart className={`w-3.5 h-3.5 ${viewMode === 'favorites' ? 'fill-amber-400 text-amber-400' : ''}`} />
-                <span>{t.navFavorites} ({favorites.length})</span>
+                বাংলা
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                className={`px-2.5 h-full text-xs font-semibold rounded-md transition-colors ${
+                  lang === 'en' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                EN
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setAddModalOpen(true)}
+              className="inline-flex items-center gap-1.5 h-10 px-3 rounded-lg bg-[#11151E]/95 hover:bg-[#192030] border border-white/10 text-xs font-semibold text-slate-200 whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4 text-amber-400" />
+              <span>{lang === 'bn' ? 'M3U যোগ করুন' : 'Custom M3U'}</span>
+            </button>
           </div>
 
+          {/* Quick Country Pills */}
+          {viewMode === 'catalog' && (
+            <div className="mt-3 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+              {QUICK_COUNTRIES.map((c) => {
+                const active = selectedCountry === c.code;
+                return (
+                  <button
+                    key={c.code}
+                    type="button"
+                    onClick={() => {
+                      setSelectedCountry(c.code);
+                      setPage(1);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap shrink-0 border ${
+                      active
+                        ? 'bg-amber-500 border-amber-400 text-slate-950'
+                        : 'bg-[#11151E]/90 hover:bg-[#192030] border-white/10 text-slate-200'
+                    }`}
+                  >
+                    <span>{c.flag}</span>
+                    <span>{lang === 'bn' ? c.labelBn : c.labelEn}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Extra Genres Row */}
+          {viewMode === 'catalog' && (
+            <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+              {EXTRA_CATEGORIES.map((catId) => {
+                const active = selectedCategory === catId;
+                const count = categoryCountMap.get(catId);
+                return (
+                  <button
+                    key={catId}
+                    type="button"
+                    onClick={() => {
+                      setViewMode('catalog');
+                      setSelectedCategory(active ? 'ALL' : catId);
+                      setPage(1);
+                    }}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-sky-500/20 border-sky-400/60 text-sky-200'
+                        : 'bg-[#11151E]/75 hover:bg-[#192030] border-white/10 text-slate-300'
+                    }`}
+                  >
+                    {t.categories[catId] ?? catId}
+                    {count ? <span className="ml-1 font-mono text-[10px] opacity-75">{count}</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Channel Directory Heading + Reorder Toggle */}
+          <div
+            id="channel-directory"
+            className="mt-5 mb-3 flex items-center justify-between gap-2 scroll-mt-20"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className="font-display text-lg sm:text-xl font-bold text-white truncate">
+                {activeCategoryLabel}
+              </h2>
+              <span className="font-mono tabular-nums text-xs text-slate-400 shrink-0">
+                ({viewMode === 'favorites' ? displayedChannels.length : totalFiltered})
+              </span>
+            </div>
+
+            {displayedChannels.length > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setReorderMode((m) => !m);
+                  setEditingPosId(null);
+                  setPosInput('');
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
+                  reorderMode
+                    ? 'bg-amber-500 border-amber-400 text-slate-950'
+                    : 'bg-[#11151E]/95 hover:bg-[#192030] border-white/10 text-slate-200'
+                }`}
+              >
+                {reorderMode ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>{lang === 'bn' ? 'সম্পন্ন' : 'Done'}</span>
+                  </>
+                ) : (
+                  <>
+                    <ArrowUpDown className="w-3.5 h-3.5 text-amber-400" />
+                    <span>{lang === 'bn' ? 'ক্রম সাজান' : 'Reorder'}</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+
+          {/* Reorder Helper Banner */}
           {reorderMode && (
-            <div className="mb-4 rounded-xl bg-[#131720] border border-amber-500/35 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="mb-3.5 rounded-xl bg-[#11151E]/95 border border-amber-400/40 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
               <div className="text-xs text-slate-200 leading-relaxed">
                 {lang === 'bn'
                   ? 'যেকোনো চ্যানেলের "#1" বোতামে চাপলে সেটি সবার উপরে আসবে এবং সফটওয়্যার খুললেই সাথে সাথে চলবে। ↑ ↓ বোতাম বা # নাম্বারে ট্যাপ করেও ক্রম সাজাতে পারবেন।'
@@ -3754,18 +2255,13 @@ export default function App() {
                 {!savingOrder && orderNotice && (
                   <span className="ml-2 text-emerald-400 font-medium">{orderNotice}</span>
                 )}
-                {!savingOrder && !orderNotice && authSession?.role === 'admin' && viewMode !== 'favorites' && (
-                  <span className="ml-2 text-amber-300/80">
-                    {lang === 'bn' ? '(সব ডিভাইসে সেভ হবে)' : '(Saves globally)'}
-                  </span>
-                )}
               </div>
 
               {viewMode !== 'favorites' && channelOrder.length > 0 && (
                 <button
                   type="button"
                   onClick={handleResetOrder}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#1A202E] hover:bg-[#232B3D] border border-white/10 text-xs font-medium text-slate-200 transition-colors shrink-0"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#1A1F2B] hover:bg-[#232A3A] border border-white/15 text-xs font-medium text-slate-100 transition-colors shrink-0"
                 >
                   <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
                   <span>{lang === 'bn' ? 'রিসেট' : 'Reset'}</span>
@@ -3774,34 +2270,34 @@ export default function App() {
             </div>
           )}
 
-          {/* Channel Grid */}
+          {/* Classic Horizontal List Channel Cards Grid / Vertical Reorder List */}
           {loadingCatalog ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
               {Array.from({ length: 12 }).map((_, idx) => (
                 <div
                   key={idx}
-                  className="h-[74px] rounded-xl bg-[#131720] border border-white/5 animate-pulse p-3 flex items-center gap-3"
+                  className="rounded-xl bg-[#11151E]/90 border border-white/10 animate-pulse p-3 flex items-center gap-3"
                 >
-                  <div className="w-11 h-11 rounded-lg bg-[#1D2330] shrink-0" />
+                  <div className="w-11 h-11 rounded-lg bg-[#1A1F2B] shrink-0" />
                   <div className="flex-1 space-y-2">
-                    <div className="h-3.5 w-2/3 bg-[#1D2330] rounded" />
-                    <div className="h-2.5 w-1/2 bg-[#1D2330] rounded" />
+                    <div className="h-3.5 w-3/4 bg-[#1A1F2B] rounded" />
+                    <div className="h-2.5 w-1/2 bg-[#1A1F2B] rounded" />
                   </div>
                 </div>
               ))}
             </div>
           ) : displayedChannels.length === 0 ? (
-            <div className="rounded-xl bg-[#131720] border border-white/10 p-10 text-center">
+            <div className="rounded-xl bg-[#11151E]/95 border border-white/10 p-10 text-center">
               <p className="font-display text-base font-semibold text-white">
                 {viewMode === 'favorites' ? t.noFavoritesYet : t.noChannelsFound}
               </p>
-              <p className="text-sm text-slate-400 mt-1.5 max-w-md mx-auto">
+              <p className="text-sm text-slate-300 mt-1.5 max-w-md mx-auto">
                 {viewMode === 'favorites' ? t.noFavoritesHint : t.noChannelsHint}
               </p>
               <button
                 type="button"
                 onClick={resetFilters}
-                className="mt-4 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold transition-colors"
+                className="mt-4 px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors"
               >
                 {t.resetFilters}
               </button>
@@ -3824,75 +2320,57 @@ export default function App() {
                   const isDragOver = dragOverChannelId === channel.id && draggedChannelId !== channel.id;
                   const isEditingPos = editingPosId === channel.id;
 
-                  return (
-                    <div
-                      key={channel.id}
-                      role="button"
-                      tabIndex={0}
-                      draggable={reorderMode && !isEditingPos}
-                      onDragStart={(e) => {
-                        if (!reorderMode) return;
-                        setDraggedChannelId(channel.id);
-                        e.dataTransfer.effectAllowed = 'move';
-                        e.dataTransfer.setData('text/plain', channel.id);
-                      }}
-                      onDragOver={(e) => {
-                        if (!reorderMode || !draggedChannelId) return;
-                        e.preventDefault();
-                        e.dataTransfer.dropEffect = 'move';
-                        if (dragOverChannelId !== channel.id) {
-                          setDragOverChannelId(channel.id);
-                        }
-                      }}
-                      onDragLeave={() => {
-                        if (dragOverChannelId === channel.id) {
-                          setDragOverChannelId(null);
-                        }
-                      }}
-                      onDrop={(e) => {
-                        if (!reorderMode) return;
-                        e.preventDefault();
-                        const srcId = draggedChannelId || e.dataTransfer.getData('text/plain');
-                        if (srcId && srcId !== channel.id) {
-                          moveChannelToIndex(srcId, idx);
-                        }
-                        setDraggedChannelId(null);
-                        setDragOverChannelId(null);
-                      }}
-                      onDragEnd={() => {
-                        setDraggedChannelId(null);
-                        setDragOverChannelId(null);
-                      }}
-                      onClick={() => {
-                        if (reorderMode) return;
-                        selectChannel(channel);
-                      }}
-                      onKeyDown={(e) => {
-                        if (reorderMode) return;
-                        if (e.key === 'Enter' || e.key === ' ') {
+                  if (reorderMode) {
+                    return (
+                      <div
+                        key={channel.id}
+                        role="button"
+                        tabIndex={0}
+                        draggable={!isEditingPos}
+                        onDragStart={(e) => {
+                          setDraggedChannelId(channel.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('text/plain', channel.id);
+                        }}
+                        onDragOver={(e) => {
+                          if (!draggedChannelId) return;
                           e.preventDefault();
-                          selectChannel(channel);
-                        }
-                      }}
-                      className={`group relative rounded-xl p-3 border transition-colors flex items-center justify-between gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
-                        reorderMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
-                      } ${
-                        isDragging
-                          ? 'opacity-50 bg-[#1B212E] border-amber-500/50'
-                          : isDragOver
-                            ? 'bg-[#1F2738] border-amber-400 ring-2 ring-amber-400/40'
-                            : isPlaying
-                              ? 'bg-[#1B212E] border-amber-500/60'
-                              : 'bg-[#131720] hover:bg-[#191F2C] border-white/10'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        {reorderMode && (
-                          <div
-                            className="flex items-center gap-1 shrink-0"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <GripVertical className="hidden sm:block w-4 h-4 text-slate-500" aria-hidden="true" />
+                          e.dataTransfer.dropEffect = 'move';
+                          if (dragOverChannelId !== channel.id) {
+                            setDragOverChannelId(channel.id);
+                          }
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverChannelId === channel.id) {
+                            setDragOverChannelId(null);
+                          }
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const srcId = draggedChannelId || e.dataTransfer.getData('text/plain');
+                          if (srcId && srcId !== channel.id) {
+                            moveChannelToIndex(srcId, idx);
+                          }
+                          setDraggedChannelId(null);
+                          setDragOverChannelId(null);
+                        }}
+                        onDragEnd={() => {
+                          setDraggedChannelId(null);
+                          setDragOverChannelId(null);
+                        }}
+                        className={`rounded-xl p-3 border flex items-center justify-between gap-2.5 cursor-grab active:cursor-grabbing ${
+                          isDragging
+                            ? 'opacity-50 bg-[#1A1F2B] border-amber-400'
+                            : isDragOver
+                              ? 'bg-[#232A3A] border-amber-300 ring-2 ring-amber-400/40'
+                              : isPlaying
+                                ? 'bg-amber-500/10 border-amber-400/60'
+                                : 'bg-[#11151E]/95 border-white/10'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                            <GripVertical className="hidden sm:block w-4 h-4 text-slate-400" aria-hidden="true" />
                             {isEditingPos ? (
                               <form
                                 onSubmit={(e) => {
@@ -3932,54 +2410,27 @@ export default function App() {
                                   setEditingPosId(channel.id);
                                   setPosInput(String(idx + 1));
                                 }}
-                                title={lang === 'bn' ? 'নাম্বার বদলাতে ট্যাপ করুন' : 'Tap to jump to position'}
-                                className="min-w-[34px] px-1.5 py-1 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 font-mono tabular-nums text-xs font-semibold"
+                                className="min-w-[34px] px-1.5 py-1 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-300 font-mono tabular-nums text-xs font-semibold"
                               >
                                 #{idx + 1}
                               </button>
                             )}
                           </div>
-                        )}
-
-                        <ChannelLogo src={channel.logo} name={channel.name} size="md" />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <h3 className="text-sm font-semibold text-slate-100 group-hover:text-white truncate">
-                              {channel.name}
-                            </h3>
-                            {!reorderMode &&
-                              viewMode === 'catalog' &&
-                              selectedCountry === 'ALL' &&
-                              selectedCategory === 'ALL' &&
-                              !debouncedSearch &&
-                              idx === 0 && (
-                                <span className="shrink-0 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-[9.5px] font-bold text-amber-300 leading-none">
-                                  {lang === 'bn' ? '#১ অটো' : '#1 START'}
-                                </span>
-                              )}
-                          </div>
-                          <div className="flex items-center gap-1.5 text-[11px] text-slate-400 mt-0.5 truncate">
-                            <span className="truncate">
+                          <ChannelLogo src={channel.logo} name={channel.name} size="md" />
+                          <div className="min-w-0">
+                            <h3 className="text-sm font-semibold text-white truncate">{channel.name}</h3>
+                            <p className="text-[11px] text-slate-400 truncate">
                               {channel.countryFlag} {channel.countryName}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span className="capitalize truncate">{catLabel}</span>
+                            </p>
                           </div>
                         </div>
-                      </div>
 
-                      {reorderMode ? (
-                        <div
-                          className="flex items-center gap-1 shrink-0"
-                          onClick={(e) => e.stopPropagation()}
-                        >
+                        <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                           <button
                             type="button"
                             disabled={idx === 0}
                             onClick={() => moveChannelToIndex(channel.id, 0)}
-                            title={lang === 'bn' ? '#১ নম্বরে নিন (অটো প্লে)' : 'Set as #1 (auto-play on launch)'}
-                            aria-label={lang === 'bn' ? '#১ নম্বরে নিন' : 'Set as #1'}
-                            className="inline-flex items-center gap-0.5 px-2 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-400 border border-amber-400/50 text-amber-200 hover:text-slate-950 text-[11px] font-bold disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                            className="inline-flex items-center gap-0.5 px-2 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500 border border-amber-400/50 text-amber-200 hover:text-slate-950 text-[11px] font-bold disabled:opacity-30 disabled:pointer-events-none"
                           >
                             <ArrowUpToLine className="w-3 h-3" />
                             <span>#1</span>
@@ -3988,9 +2439,8 @@ export default function App() {
                             type="button"
                             disabled={idx === 0}
                             onClick={() => moveChannelToIndex(channel.id, idx - 1)}
-                            title={lang === 'bn' ? 'এক ধাপ উপরে' : 'Move up'}
                             aria-label={lang === 'bn' ? 'এক ধাপ উপরে' : 'Move up'}
-                            className="p-1.5 rounded-lg bg-[#1A202E] hover:bg-amber-500/20 border border-white/10 text-slate-200 hover:text-amber-300 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                            className="p-1.5 rounded-lg bg-[#1A1F2B] hover:bg-amber-500/20 border border-white/10 text-slate-100 disabled:opacity-30 disabled:pointer-events-none"
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
                           </button>
@@ -3998,9 +2448,8 @@ export default function App() {
                             type="button"
                             disabled={idx === displayedChannels.length - 1}
                             onClick={() => moveChannelToIndex(channel.id, idx + 1)}
-                            title={lang === 'bn' ? 'এক ধাপ নিচে' : 'Move down'}
                             aria-label={lang === 'bn' ? 'এক ধাপ নিচে' : 'Move down'}
-                            className="p-1.5 rounded-lg bg-[#1A202E] hover:bg-amber-500/20 border border-white/10 text-slate-200 hover:text-amber-300 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                            className="p-1.5 rounded-lg bg-[#1A1F2B] hover:bg-amber-500/20 border border-white/10 text-slate-100 disabled:opacity-30 disabled:pointer-events-none"
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
                           </button>
@@ -4008,28 +2457,57 @@ export default function App() {
                             type="button"
                             disabled={idx === displayedChannels.length - 1}
                             onClick={() => moveChannelToIndex(channel.id, displayedChannels.length - 1)}
-                            title={lang === 'bn' ? 'সবার নিচে' : 'Move to bottom'}
                             aria-label={lang === 'bn' ? 'সবার নিচে' : 'Move to bottom'}
-                            className="p-1.5 rounded-lg bg-[#1A202E] hover:bg-amber-500/20 border border-white/10 text-slate-200 hover:text-amber-300 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                            className="p-1.5 rounded-lg bg-[#1A1F2B] hover:bg-amber-500/20 border border-white/10 text-slate-100 disabled:opacity-30 disabled:pointer-events-none"
                           >
                             <ArrowDownToLine className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleFavorite(channel);
-                          }}
-                          aria-label={isFav ? t.favoriteRemove : t.favoriteAdd}
-                          className="p-2 rounded-lg text-slate-500 hover:text-amber-400 hover:bg-white/5 transition-colors shrink-0"
-                        >
-                          <Heart
-                            className={`w-4 h-4 ${isFav ? 'fill-amber-400 text-amber-400' : ''}`}
-                          />
-                        </button>
-                      )}
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={channel.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => selectChannel(channel)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          selectChannel(channel);
+                        }
+                      }}
+                      className={`channel-card-cv rounded-xl p-3 border flex items-center justify-between gap-2.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                        isPlaying
+                          ? 'bg-amber-500/12 border-amber-400/70'
+                          : 'bg-[#11151E]/95 hover:bg-[#192030] border-white/10 hover:border-amber-400/35'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <ChannelLogo src={channel.logo} name={channel.name} size="md" />
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-semibold text-white truncate leading-snug">
+                            {channel.name}
+                          </h3>
+                          <p className="text-xs text-slate-400 truncate mt-0.5">
+                            {channel.countryFlag} {channel.countryName} · {catLabel}
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleFavorite(channel);
+                        }}
+                        aria-label={isFav ? t.favoriteRemove : t.favoriteAdd}
+                        className="p-2 rounded-lg text-slate-400 hover:text-amber-400 hover:bg-white/5 transition-colors shrink-0"
+                      >
+                        <Heart className={`w-4 h-4 ${isFav ? 'fill-amber-400 text-amber-400' : ''}`} />
+                      </button>
                     </div>
                   );
                 })}
@@ -4041,7 +2519,7 @@ export default function App() {
                     type="button"
                     disabled={loadingMore}
                     onClick={() => setPage((p) => p + 1)}
-                    className="px-6 py-2.5 rounded-lg bg-[#131720] hover:bg-[#1B212E] border border-white/10 text-xs font-semibold text-slate-200 transition-colors disabled:opacity-50"
+                    className="px-6 py-2.5 rounded-lg bg-[#1A1F2B] hover:bg-[#232A3A] border border-white/15 text-sm font-semibold text-white transition-colors disabled:opacity-50"
                   >
                     {loadingMore ? t.connecting : t.loadMore}
                   </button>
@@ -4057,15 +2535,18 @@ export default function App() {
             onOpenAdmin={() => setAdminModalOpen(true)}
           />
 
-          {/* Clean Minimal Footer */}
-          <footer className="mt-8 pt-6 border-t border-white/15 flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-slate-300">
+          {/* Minimal Footer */}
+          <footer className="mt-8 pt-5 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-slate-300">
             <div className="inline-flex items-center gap-2.5">
               <img
                 src={brandLogoUrl}
                 alt={brandName}
+                decoding="async"
                 className="w-7 h-7 rounded-lg object-cover border border-amber-400/50 shadow-sm shrink-0"
               />
-              <span>{brandName} · {brandTagline}</span>
+              <span>
+                {brandName} · {brandTagline}
+              </span>
             </div>
             <button
               type="button"
@@ -4082,7 +2563,7 @@ export default function App() {
       {/* Offline Status Toast */}
       <OfflineIndicator lang={lang} />
 
-      {/* Compact Floating WhatsApp Support Button */}
+      {/* Floating WhatsApp Support Button */}
       <a
         href={buildWhatsappUrl(
           lang === 'bn'
@@ -4093,65 +2574,81 @@ export default function App() {
         rel="noopener noreferrer"
         aria-label={t.supportWhatsapp}
         title={t.supportWhatsapp}
-        className="fixed bottom-5 right-5 z-40 w-12 h-12 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+        className="fixed bottom-5 right-5 z-40 w-12 h-12 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white shadow-xl flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
       >
-        <MessageCircle className="w-5 h-5" />
+        <MessageCircle className="w-6 h-6" />
       </a>
 
-      {/* Modals */}
-      <DownloadAppModal
-        open={downloadOpen}
-        onClose={() => setDownloadOpen(false)}
-        lang={lang}
-        isInstallable={pwa.isInstallable}
-        isInstalled={pwa.isInstalled}
-        detectedPlatform={pwa.platform}
-        initialPlatform={downloadPlatform}
-        appSettings={appSettings}
-        onInstall={pwa.install}
-      />
+      {/* Modals (lazy-loaded & mounted only when opened to reduce mobile RAM) */}
+      {downloadOpen && (
+        <Suspense fallback={null}>
+          <DownloadAppModal
+            open={downloadOpen}
+            onClose={() => setDownloadOpen(false)}
+            lang={lang}
+            isInstallable={pwa.isInstallable}
+            isInstalled={pwa.isInstalled}
+            detectedPlatform={pwa.platform}
+            initialPlatform={downloadPlatform}
+            appSettings={appSettings}
+            onInstall={pwa.install}
+          />
+        </Suspense>
+      )}
 
-      <AddPlaylistModal
-        open={addModalOpen}
-        onClose={() => setAddModalOpen(false)}
-        authToken={authSession?.token ?? null}
-        onAddChannels={(added) => {
-          setCustomChannels((prev) => [...added, ...prev]);
-          if (added[0]) {
-            selectChannel(added[0]);
-          }
-        }}
-        lang={lang}
-      />
+      {addModalOpen && (
+        <Suspense fallback={null}>
+          <AddPlaylistModal
+            open={addModalOpen}
+            onClose={() => setAddModalOpen(false)}
+            authToken={authSession?.token ?? null}
+            onAddChannels={(added) => {
+              setCustomChannels((prev) => [...added, ...prev]);
+              if (added[0]) {
+                selectChannel(added[0]);
+              }
+            }}
+            lang={lang}
+          />
+        </Suspense>
+      )}
 
-      <SubscriptionModal
-        open={subModalOpen}
-        expiredBanner={expiredNotice}
-        onClose={() => setSubModalOpen(false)}
-        onSwitchToAdmin={() => {
-          setSubModalOpen(false);
-          setAdminModalOpen(true);
-        }}
-        onDeviceAuthenticated={handleAuthenticated}
-        brandName={brandName}
-        brandLogoUrl={brandLogoUrl}
-        lang={lang}
-      />
+      {subModalOpen && (
+        <Suspense fallback={null}>
+          <SubscriptionModal
+            open={subModalOpen}
+            expiredBanner={expiredNotice}
+            onClose={() => setSubModalOpen(false)}
+            onSwitchToAdmin={() => {
+              setSubModalOpen(false);
+              setAdminModalOpen(true);
+            }}
+            onDeviceAuthenticated={handleAuthenticated}
+            brandName={brandName}
+            brandLogoUrl={brandLogoUrl}
+            lang={lang}
+          />
+        </Suspense>
+      )}
 
-      <AdminPanelModal
-        open={adminModalOpen}
-        onClose={() => setAdminModalOpen(false)}
-        authSession={authSession}
-        onAdminAuthenticated={handleAuthenticated}
-        onRefreshAdminSession={() => refreshAdminSessionViaGoogle(true)}
-        onLogout={handleLogout}
-        appSettings={appSettings}
-        onDataChanged={(scopes) => {
-          if (scopes.includes('settings')) void fetchAppSettings();
-          if (scopes.includes('catalog')) setCatalogReloadTick((n) => n + 1);
-        }}
-        lang={lang}
-      />
+      {adminModalOpen && (
+        <Suspense fallback={null}>
+          <AdminPanelModal
+            open={adminModalOpen}
+            onClose={() => setAdminModalOpen(false)}
+            authSession={authSession}
+            onAdminAuthenticated={handleAuthenticated}
+            onRefreshAdminSession={() => refreshAdminSessionViaGoogle(true)}
+            onLogout={handleLogout}
+            appSettings={appSettings}
+            onDataChanged={(scopes) => {
+              if (scopes.includes('settings')) void fetchAppSettings();
+              if (scopes.includes('catalog')) setCatalogReloadTick((n) => n + 1);
+            }}
+            lang={lang}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

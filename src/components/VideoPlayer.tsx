@@ -1,12 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Hls from 'hls.js';
 import {
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Clock,
   Copy,
   CreditCard,
+  Delete,
+  Gamepad2,
   Heart,
   Maximize,
   Minimize,
@@ -16,9 +20,11 @@ import {
   RefreshCw,
   Shield,
   Signal,
+  Trophy,
   Tv,
   Volume2,
   VolumeX,
+  X,
   Zap,
 } from 'lucide-react';
 import { APP_CONFIG, resolveBrandLogoUrl } from '../config/appConfig.ts';
@@ -50,6 +56,11 @@ interface VideoPlayerProps {
   trialTotalMinutes?: number;
   brandName?: string;
   brandLogoUrl?: string;
+  embeddedInFrame?: boolean;
+  topRailSlot?: ReactNode;
+  bottomRailSlot?: ReactNode;
+  noticeSlot?: ReactNode;
+  onOpenSportsSchedule?: () => void;
 }
 
 type PlaybackStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
@@ -157,6 +168,9 @@ const NO_CORS_HOSTS = [
   'd2l4ar6y3mrs4k.cloudfront.net',
   'r.eu.cdn-redge.media',
   'playout.now3.amagi.tv',
+  'dzkyvlfyge.erbvr.com',
+  '3d46w.doyeltv.com',
+  'stream.ads.ottera.tv',
 ];
 
 function shouldAutoProxy(feed: StreamFeed): boolean {
@@ -166,8 +180,13 @@ function shouldAutoProxy(feed: StreamFeed): boolean {
     return true;
   }
   try {
-    const host = new URL(feed.url).hostname.toLowerCase();
+    const parsed = new URL(feed.url);
+    const host = parsed.hostname.toLowerCase();
     if (NO_CORS_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))) {
+      return true;
+    }
+    // Non-standard HTTP ports frequently block browser CORS or fail mobile firewalls
+    if (parsed.protocol === 'http:' && parsed.port && parsed.port !== '80') {
       return true;
     }
   } catch {
@@ -209,6 +228,11 @@ export function VideoPlayer({
   trialTotalMinutes = 5,
   brandName = '𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥',
   brandLogoUrl = APP_CONFIG.defaultLogoUrl,
+  embeddedInFrame = false,
+  topRailSlot,
+  bottomRailSlot,
+  noticeSlot,
+  onOpenSportsSchedule,
 }: VideoPlayerProps) {
   const t = TRANSLATIONS[lang];
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -249,6 +273,8 @@ export function VideoPlayer({
   const digitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showChannelOsd, setShowChannelOsd] = useState(false);
   const [digitBuffer, setDigitBuffer] = useState('');
+  const [remoteOpen, setRemoteOpen] = useState(false);
+  const [remoteDigits, setRemoteDigits] = useState('');
   const [videoFitMode, setVideoFitMode] = useState<'fill' | 'cover' | 'crop' | 'contain'>(() => {
     try {
       const saved = localStorage.getItem('ssf_tv_fit_mode_v2');
@@ -706,7 +732,7 @@ export function VideoPlayer({
       }, Math.min(delayMs, remainingCap));
     };
 
-    armStartupWatchdog(15000);
+    armStartupWatchdog(useProxy ? 14000 : 10000);
 
     if (!isDirectFile && !preferNativeHls && Hls.isSupported()) {
       const lowTarget = dataSaver || qualityPreset === '280' || qualityPreset === '360' || qualityPreset === '480';
@@ -728,14 +754,14 @@ export function VideoPlayer({
         highBufferWatchdogPeriod: 3,
         nudgeMaxRetry: 8,
         nudgeOffset: 0.25,
-        manifestLoadingTimeOut: 10000,
-        manifestLoadingMaxRetry: 3,
-        manifestLoadingRetryDelay: 500,
-        levelLoadingTimeOut: 10000,
-        levelLoadingMaxRetry: 3,
-        levelLoadingRetryDelay: 500,
+        manifestLoadingTimeOut: 9000,
+        manifestLoadingMaxRetry: 2,
+        manifestLoadingRetryDelay: 400,
+        levelLoadingTimeOut: 9000,
+        levelLoadingMaxRetry: 2,
+        levelLoadingRetryDelay: 400,
         fragLoadingTimeOut: 15000,
-        fragLoadingMaxRetry: 4,
+        fragLoadingMaxRetry: 3,
         fragLoadingRetryDelay: 500,
         xhrSetup: (xhr, url) => {
           if (url.includes('/api/stream-proxy') && authToken) {
@@ -818,13 +844,21 @@ export function VideoPlayer({
         if (data.fatal) {
           recordError(`${data.type}:${data.details}${httpCode}`);
           if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-            // Retry the active path before abandoning a fast direct CDN for the server proxy
-            if (networkRetryCount < 2) {
+            const respCode = data.response?.code ?? 0;
+            const immediateFailover =
+              respCode === 0 ||
+              respCode === 403 ||
+              respCode === 404 ||
+              respCode === 410 ||
+              respCode === 429 ||
+              respCode === 451;
+            // Fail over direct streams to proxy quickly on CORS/4xx/errors; retry transient proxy glitches once
+            const maxRetries = useProxy ? 1 : 0;
+            if (!immediateFailover && networkRetryCount < maxRetries) {
               networkRetryCount += 1;
-              const retryDelay = networkRetryCount === 1 ? 500 : 1200;
               setTimeout(() => {
                 if (!destroyed) hls.startLoad();
-              }, retryDelay);
+              }, 500);
               return;
             }
             if (!useProxy) {
@@ -1364,28 +1398,33 @@ export function VideoPlayer({
       ? getChannelNameByNumber(parseInt(digitBuffer, 10))
       : null;
 
+  const videoStageClass = pseudoFullscreen
+    ? 'fixed inset-0 z-[100] w-screen h-[100dvh] rounded-none border-0'
+    : isFullscreen
+      ? 'relative w-full h-full rounded-none border-0'
+      : embeddedInFrame
+        ? 'relative w-full rounded-none border-0 aspect-video'
+        : 'relative -mx-4 w-[calc(100%+2rem)] rounded-none border-b border-white/10 sm:mx-0 sm:w-full sm:rounded-t-none sm:rounded-b-xl sm:border-x sm:border-b sm:border-t-0 aspect-video';
+
   return (
     <section className="w-full" aria-label="Live TV Player">
-      {/* Theater Video Stage — edge-to-edge full width on mobile, full viewport in fullscreen/TV mode */}
-      <div
-        ref={containerRef}
-        onMouseMove={() => {
-          if (authSession && status === 'playing') revealControls(true);
-        }}
-        onMouseLeave={() => {
-          if (authSession && status === 'playing') {
-            if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-            setShowControls(false);
-          }
-        }}
-        className={`overflow-hidden bg-black ${
-          pseudoFullscreen
-            ? 'fixed inset-0 z-[100] w-screen h-[100dvh] rounded-none border-0'
-            : isFullscreen
-              ? 'relative w-full h-full rounded-none border-0'
-              : 'relative -mx-4 w-[calc(100%+2rem)] rounded-none border-b border-white/10 sm:mx-0 sm:w-full sm:rounded-t-none sm:rounded-b-xl sm:border-x sm:border-b sm:border-t-0 aspect-video'
-        } ${authSession && status === 'playing' && !showControls ? 'cursor-none' : ''}`}
-      >
+      <div className={embeddedInFrame && !pseudoFullscreen && !isFullscreen ? 'neon-player-frame' : ''}>
+        <div className={embeddedInFrame && !pseudoFullscreen && !isFullscreen ? 'neon-player-inner' : ''}>
+          {embeddedInFrame && !pseudoFullscreen && !isFullscreen && topRailSlot}
+          {/* Theater Video Stage */}
+          <div
+            ref={containerRef}
+            onMouseMove={() => {
+              if (authSession && status === 'playing') revealControls(true);
+            }}
+            onMouseLeave={() => {
+              if (authSession && status === 'playing') {
+                if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+                setShowControls(false);
+              }
+            }}
+            className={`overflow-hidden bg-black ${videoStageClass} ${authSession && status === 'playing' && !showControls ? 'cursor-none' : ''}`}
+          >
         <video
           ref={videoRef}
           playsInline
@@ -1662,10 +1701,10 @@ export function VideoPlayer({
           const isUrgent = clamped <= 60;
           return (
             <div
-              className={`pointer-events-none absolute top-3 right-3 z-30 flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-lg border shadow-2xl backdrop-blur-md ${
+              className={`pointer-events-none absolute top-3 right-3 z-30 flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-lg border shadow-lg ${
                 isUrgent
-                  ? 'bg-red-600/95 border-red-300/80 text-white animate-pulse'
-                  : 'bg-slate-950/90 border-amber-400/80 text-amber-300'
+                  ? 'bg-red-600 border-red-300 text-white'
+                  : 'bg-slate-950/95 border-amber-400/80 text-amber-300'
               }`}
               role="timer"
               aria-live="off"
@@ -1878,7 +1917,13 @@ export function VideoPlayer({
             </div>
           </div>
         )}
+          </div>
+          {embeddedInFrame && !pseudoFullscreen && !isFullscreen && bottomRailSlot}
+        </div>
       </div>
+
+      {/* Prominent Rotating Notice Bar Directly Below Player Stage */}
+      {noticeSlot && <div className="mt-2.5">{noticeSlot}</div>}
 
       {/* Prominent Live Free Trial Countdown Strip Directly Below Player */}
       {authSession?.role === 'trial' && (() => {
@@ -1955,31 +2000,30 @@ export function VideoPlayer({
         );
       })()}
 
-      {/* Now Playing Channel Info & Low-Network Adaptive Strip */}
+      {/* Classic Always-Visible Now Playing & Adaptive Quality Controls Bar */}
       {channel && (
-        <div className="mt-4 flex flex-col gap-4 pb-5 border-b border-white/10">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <ChannelLogo src={channel.logo} name={channel.name} size="lg" />
+        <div className="mt-3 sm:mt-4 rounded-xl bg-[#11151E]/95 border border-white/10 px-3.5 py-3 sm:px-4 sm:py-3.5 space-y-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3 min-w-0">
+              <ChannelLogo src={channel.logo} name={channel.name} size="md" />
               <div className="min-w-0">
-                <h1 className="font-display text-xl sm:text-2xl font-semibold text-white truncate">
+                <h1 className="font-display text-base sm:text-lg font-bold text-white truncate leading-tight">
                   {channel.name}
                 </h1>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 mt-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-300 mt-0.5">
                   <span>
                     {channel.countryFlag} {channel.countryName}
                   </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="capitalize">
-                    {channel.categories
-                      .slice(0, 2)
-                      .map((c) => t.categories[c] ?? c)
-                      .join(' / ')}
-                  </span>
+                  {channel.categories[0] && (
+                    <>
+                      <span aria-hidden="true" className="text-slate-600">·</span>
+                      <span className="capitalize">{t.categories[channel.categories[0]] ?? channel.categories[0]}</span>
+                    </>
+                  )}
                   {(activeResolution || activeFeed?.quality) && (
                     <>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono tabular-nums text-amber-400">
+                      <span aria-hidden="true" className="text-slate-600">·</span>
+                      <span className="font-mono tabular-nums text-amber-300">
                         {activeResolution || activeFeed?.quality}
                       </span>
                     </>
@@ -1989,6 +2033,37 @@ export function VideoPlayer({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => onToggleFavorite(channel)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+                  isFavorite
+                    ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                    : 'bg-[#1A1F2B] hover:bg-[#232A3A] border-white/10 text-slate-200'
+                }`}
+              >
+                <Heart className={`w-3.5 h-3.5 ${isFavorite ? 'fill-amber-400 text-amber-400' : ''}`} />
+                <span>{isFavorite ? t.favoriteRemove : t.favoriteAdd}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleCopyChannelLink()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1A1F2B] hover:bg-[#232A3A] border border-white/10 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
+              >
+                {copiedLink ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>{t.copied}</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5 text-slate-300" />
+                    <span>{t.copyChannelLink}</span>
+                  </>
+                )}
+              </button>
+
               {authSession && channel.streams.length > 1 && (
                 <button
                   type="button"
@@ -1997,119 +2072,71 @@ export function VideoPlayer({
                     setFeedIndex(nextIdx);
                     setUseProxy(shouldAutoProxy(channel.streams[nextIdx]));
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#131720] hover:bg-[#1A1F2B] border border-white/10 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1A1F2B] hover:bg-[#232A3A] border border-white/10 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
                 >
                   <RefreshCw className="w-3.5 h-3.5 text-amber-400" />
-                  {t.switchFeed} ({feedIndex + 1}/{channel.streams.length})
+                  <span>{t.switchFeed} ({feedIndex + 1}/{channel.streams.length})</span>
                 </button>
               )}
-
-              <button
-                type="button"
-                onClick={() => onToggleFavorite(channel)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
-                  isFavorite
-                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-                    : 'bg-[#131720] hover:bg-[#1A1F2B] border-white/10 text-slate-200'
-                }`}
-              >
-                <Heart className={`w-3.5 h-3.5 ${isFavorite ? 'fill-amber-400 text-amber-400' : ''}`} />
-                {isFavorite ? t.favoriteRemove : t.favoriteAdd}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void handleCopyChannelLink()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#131720] hover:bg-[#1A1F2B] border border-white/10 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap"
-              >
-                {copiedLink ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    {t.copied}
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5 text-slate-400" />
-                    {t.copyChannelLink}
-                  </>
-                )}
-              </button>
 
               {authSession && (
                 <button
                   type="button"
                   onClick={() => void toggleFullscreen()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold transition-colors whitespace-nowrap"
+                  aria-label={lang === 'bn' ? 'ফুল স্ক্রিন' : 'Fullscreen'}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold transition-colors whitespace-nowrap"
                 >
-                  {effectiveFullscreen ? (
-                    <Minimize className="w-3.5 h-3.5" />
-                  ) : (
-                    <Maximize className="w-3.5 h-3.5" />
-                  )}
-                  <span>{lang === 'bn' ? 'ফুল স্ক্রিন' : 'Fullscreen'}</span>
+                  {effectiveFullscreen ? <Minimize className="w-3.5 h-3.5" /> : <Maximize className="w-3.5 h-3.5" />}
+                  <span>{effectiveFullscreen ? (lang === 'bn' ? 'ছোট করুন' : 'Exit') : (lang === 'bn' ? 'ফুলস্ক্রিন' : 'Fullscreen')}</span>
                 </button>
               )}
             </div>
           </div>
 
-          {/* Adaptive Quality Bar: Data Saver + Auto + 280p to 1080p */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-            <div className="flex flex-wrap items-center gap-2 text-xs sm:text-[13px] text-slate-300">
-              <Signal className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span className="font-medium">{t.networkModeLabel}</span>
+          <div className="pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-200">
+                <Signal className="w-3.5 h-3.5 text-amber-400" />
+                {t.networkModeLabel}
+              </span>
               {activeResolution && (
-                <>
-                  <span aria-hidden="true" className="text-slate-600">·</span>
-                  <span className="font-mono tabular-nums text-amber-400">
-                    {qualities.length <= 1 ? `${t.qualityFixedSource}: ${activeResolution}` : activeResolution}
-                  </span>
-                </>
+                <span className="font-mono tabular-nums text-amber-300">
+                  · {qualities.length <= 1 ? `${t.qualityFixedSource}: ${activeResolution}` : activeResolution}
+                </span>
               )}
               {formatBandwidthMbps(estimatedBps) && (
-                <>
-                  <span aria-hidden="true" className="text-slate-600">·</span>
-                  <span className="font-mono tabular-nums text-slate-200">
-                    {t.qualitySpeedLabel}: {formatBandwidthMbps(estimatedBps)}
-                  </span>
-                </>
-              )}
-              {dataSaver && (
-                <>
-                  <span aria-hidden="true" className="text-slate-600">·</span>
-                  <span className="text-emerald-300 font-medium">
-                    {lang === 'bn' ? 'কম ডেটা মোড (৩৬০p)' : 'Data Saver (360p)'}
-                  </span>
-                </>
-              )}
-              {!dataSaver && qualityPreset === 'auto' && !activeResolution && (
-                <>
-                  <span aria-hidden="true" className="text-slate-600">·</span>
-                  <span className="text-slate-400">{t.qualityAutoHint}</span>
-                </>
+                <span className="font-mono tabular-nums text-slate-400 hidden sm:inline">
+                  · {t.qualitySpeedLabel}: {formatBandwidthMbps(estimatedBps)}
+                </span>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={toggleDataSaver}
-                aria-pressed={dataSaver}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  dataSaver
-                    ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200 hover:bg-emerald-500/30'
-                    : 'bg-[#131720] border-white/10 text-slate-200 hover:bg-[#1A1F2B] hover:border-amber-400/40'
-                }`}
-              >
-                <Zap className={`w-3.5 h-3.5 ${dataSaver ? 'text-emerald-300 fill-emerald-300/30' : 'text-amber-400'}`} />
+
+            <button
+              type="button"
+              onClick={toggleDataSaver}
+              aria-pressed={dataSaver}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                dataSaver
+                  ? 'bg-emerald-500/20 border-emerald-400/55 text-emerald-200 hover:bg-emerald-500/30'
+                  : 'bg-[#1A1F2B] border-white/10 text-slate-200 hover:bg-[#232A3A]'
+              }`}
+            >
+              <Zap className={`w-3.5 h-3.5 ${dataSaver ? 'text-emerald-300 fill-emerald-300/30' : 'text-amber-400'}`} />
+              <span>
                 {lang === 'bn'
                   ? dataSaver
-                    ? 'কম নেট চালু (৩৬০p)'
-                    : 'কম নেট (Data Saver)'
+                    ? 'সেভার চালু (৩৬০p)'
+                    : 'ডেটা সেভার (৩৬০p)'
                   : dataSaver
                     ? 'Saver ON (360p)'
-                    : 'Data Saver'}
-              </button>
+                    : 'Data Saver (360p)'}
+              </span>
+            </button>
+          </div>
 
-              <div className="flex items-center gap-1 p-1 bg-[#131720] border border-white/10 rounded-lg overflow-x-auto max-w-full">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 p-1 bg-[#0b0e15] border border-white/10 rounded-lg overflow-x-auto max-w-full">
                 {QUALITY_PRESETS.map((preset) => {
                   const label = t.qualityPresetLabels[preset] ?? preset;
                   const active = qualityPreset === preset;
@@ -2118,9 +2145,9 @@ export function VideoPlayer({
                       key={preset}
                       type="button"
                       onClick={() => handleQualityPresetChange(preset)}
-                      className={`px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-mono tabular-nums transition-colors whitespace-nowrap shrink-0 ${
+                      className={`px-2.5 py-1 rounded-md text-xs font-mono tabular-nums transition-colors whitespace-nowrap shrink-0 ${
                         active
-                          ? 'bg-amber-500 text-slate-950 font-semibold'
+                          ? 'bg-amber-500 text-slate-950 font-bold'
                           : 'text-slate-300 hover:text-white'
                       }`}
                     >
@@ -2130,7 +2157,7 @@ export function VideoPlayer({
                 })}
               </div>
 
-              <div className="flex items-center gap-1 p-1 bg-[#131720] border border-white/10 rounded-lg">
+              <div className="flex items-center gap-1 p-1 bg-[#0b0e15] border border-white/10 rounded-lg">
                 {(
                   [
                     { id: 'fill', labelBn: 'ফুল', labelEn: 'Full' },
@@ -2145,9 +2172,9 @@ export function VideoPlayer({
                       key={mode.id}
                       type="button"
                       onClick={() => setVideoFitMode(mode.id)}
-                      className={`px-2.5 py-1.5 rounded-md text-xs transition-colors whitespace-nowrap shrink-0 ${
+                      className={`px-2.5 py-1 rounded-md text-xs transition-colors whitespace-nowrap shrink-0 ${
                         active
-                          ? 'bg-amber-500 text-slate-950 font-semibold'
+                          ? 'bg-amber-500 text-slate-950 font-bold'
                           : 'text-slate-300 hover:text-white font-medium'
                       }`}
                     >
@@ -2156,6 +2183,226 @@ export function VideoPlayer({
                   );
                 })}
               </div>
+            </div>
+
+            {/* Compact Mini TV Remote Aligned Bottom-Right Directly Below Display */}
+            <div className="relative ml-auto flex items-center gap-1 p-1 bg-[#0b0e15] border border-amber-400/35 rounded-lg shrink-0">
+              <button
+                type="button"
+                onClick={onPrevChannel}
+                disabled={!hasPrev}
+                title={t.prevChannel}
+                aria-label="Channel Down"
+                className="p-1.5 rounded-md bg-[#161c2c] hover:bg-amber-500/25 text-slate-200 hover:text-amber-200 disabled:opacity-35 transition-colors"
+              >
+                <ChevronDown className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={onNextChannel}
+                disabled={!hasNext}
+                title={t.nextChannel}
+                aria-label="Channel Up"
+                className="p-1.5 rounded-md bg-[#161c2c] hover:bg-amber-500/25 text-slate-200 hover:text-amber-200 disabled:opacity-35 transition-colors"
+              >
+                <ChevronUp className="w-3.5 h-3.5" />
+              </button>
+              {authSession && (
+                <>
+                  <button
+                    type="button"
+                    onClick={togglePlayPause}
+                    aria-label={status === 'playing' ? 'Pause' : 'Play'}
+                    className="p-1.5 rounded-md bg-[#161c2c] hover:bg-amber-500/25 text-amber-300 transition-colors"
+                  >
+                    {status === 'playing' ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleMute}
+                    aria-label={muted ? 'Unmute' : 'Mute'}
+                    className="p-1.5 rounded-md bg-[#161c2c] hover:bg-amber-500/25 text-slate-200 transition-colors"
+                  >
+                    {muted || volume === 0 ? <VolumeX className="w-3.5 h-3.5 text-rose-300" /> : <Volume2 className="w-3.5 h-3.5" />}
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => setRemoteOpen((v) => !v)}
+                aria-expanded={remoteOpen}
+                aria-label={lang === 'bn' ? 'রিমোট কন্ট্রোল' : 'TV Remote'}
+                className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap ${
+                  remoteOpen
+                    ? 'bg-amber-500 text-slate-950'
+                    : 'bg-amber-500/20 hover:bg-amber-500/35 text-amber-200'
+                }`}
+              >
+                <Gamepad2 className="w-3.5 h-3.5" />
+                <span>{lang === 'bn' ? 'রিমোট' : 'Remote'}</span>
+              </button>
+
+              {remoteOpen && (
+                <div
+                  role="dialog"
+                  aria-label={lang === 'bn' ? 'মিনি টিভি রিমোট' : 'Mini TV Remote'}
+                  className="absolute right-0 bottom-full mb-2 z-50 w-[212px] rounded-2xl bg-[#0e1424] border border-amber-400/50 shadow-2xl p-3 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Gamepad2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span className="text-[11px] font-bold text-white truncate">
+                        {lang === 'bn' ? 'স্মার্ট রিমোট' : 'Smart Remote'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setRemoteOpen(false)}
+                      aria-label="Close remote"
+                      className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-white/10"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Mini Channel Screen */}
+                  <div className="rounded-lg bg-black/75 border border-amber-400/30 px-2.5 py-1.5 flex items-center justify-between gap-2">
+                    <span className="font-mono text-sm font-bold text-amber-300 tabular-nums">
+                      {remoteDigits ? `CH ${remoteDigits}` : `CH ${String(channelNumber || 0).padStart(2, '0')}`}
+                    </span>
+                    <span className="text-[10px] text-slate-300 truncate">
+                      {remoteDigits
+                        ? (getChannelNameByNumber?.(parseInt(remoteDigits, 10)) ||
+                          (lang === 'bn' ? 'নেই' : 'N/A'))
+                        : `${totalChannels || 0} CH`}
+                    </span>
+                  </div>
+
+                  {/* CH Up / Down + Quick Transport */}
+                  <div className="grid grid-cols-4 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={onNextChannel}
+                      disabled={!hasNext}
+                      className="py-1.5 rounded-lg bg-[#1a2238] hover:bg-amber-500/25 border border-white/10 text-[10px] font-bold text-amber-200 flex flex-col items-center justify-center disabled:opacity-35"
+                    >
+                      <ChevronUp className="w-3.5 h-3.5" />
+                      <span>CH+</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onPrevChannel}
+                      disabled={!hasPrev}
+                      className="py-1.5 rounded-lg bg-[#1a2238] hover:bg-amber-500/25 border border-white/10 text-[10px] font-bold text-amber-200 flex flex-col items-center justify-center disabled:opacity-35"
+                    >
+                      <ChevronDown className="w-3.5 h-3.5" />
+                      <span>CH-</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={togglePlayPause}
+                      disabled={!authSession}
+                      className="py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-bold flex flex-col items-center justify-center disabled:opacity-40"
+                    >
+                      {status === 'playing' ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                      <span>{status === 'playing' ? 'II' : '▶'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleMute}
+                      disabled={!authSession}
+                      className="py-1.5 rounded-lg bg-[#1a2238] hover:bg-amber-500/25 border border-white/10 text-[10px] font-bold text-slate-100 flex flex-col items-center justify-center disabled:opacity-40"
+                    >
+                      {muted || volume === 0 ? <VolumeX className="w-3.5 h-3.5 text-rose-300" /> : <Volume2 className="w-3.5 h-3.5" />}
+                      <span>{muted ? 'OFF' : 'VOL'}</span>
+                    </button>
+                  </div>
+
+                  {/* 0-9 Number Pad */}
+                  <div className="grid grid-cols-3 gap-1">
+                    {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
+                      <button
+                        key={digit}
+                        type="button"
+                        onClick={() =>
+                          setRemoteDigits((prev) => (prev.length >= 4 ? digit : `${prev}${digit}`))
+                        }
+                        className="h-8 rounded-lg bg-[#151c2e] hover:bg-[#232f4d] border border-white/10 font-mono text-xs font-bold text-white transition-colors"
+                      >
+                        {digit}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setRemoteDigits((prev) => prev.slice(0, -1))}
+                      aria-label="Backspace"
+                      className="h-8 rounded-lg bg-[#151c2e] hover:bg-rose-500/25 border border-white/10 flex items-center justify-center text-slate-300"
+                    >
+                      <Delete className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRemoteDigits((prev) => (prev.length >= 4 ? '0' : `${prev}0`))
+                      }
+                      className="h-8 rounded-lg bg-[#151c2e] hover:bg-[#232f4d] border border-white/10 font-mono text-xs font-bold text-white"
+                    >
+                      0
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const num = parseInt(remoteDigits, 10);
+                        if (Number.isFinite(num) && num > 0 && onSelectChannelByNumber?.(num)) {
+                          setRemoteDigits('');
+                        }
+                      }}
+                      disabled={!remoteDigits}
+                      className="h-8 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-35 text-[11px] font-bold text-white"
+                    >
+                      OK
+                    </button>
+                  </div>
+
+                  {/* Fullscreen & Live Sports Shortcut */}
+                  <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRemoteOpen(false);
+                        void toggleFullscreen();
+                      }}
+                      disabled={!authSession}
+                      className="py-1.5 px-2 rounded-lg bg-[#1a2238] hover:bg-[#25314f] border border-white/10 text-[10.5px] font-semibold text-slate-100 inline-flex items-center justify-center gap-1 disabled:opacity-40"
+                    >
+                      {effectiveFullscreen ? <Minimize className="w-3 h-3" /> : <Maximize className="w-3 h-3" />}
+                      <span>{lang === 'bn' ? 'ফুলস্ক্রিন' : 'Full'}</span>
+                    </button>
+                    {onOpenSportsSchedule ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRemoteOpen(false);
+                          onOpenSportsSchedule();
+                        }}
+                        className="py-1.5 px-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-[10.5px] font-semibold text-emerald-200 inline-flex items-center justify-center gap-1"
+                      >
+                        <Trophy className="w-3 h-3" />
+                        <span>{lang === 'bn' ? 'খেলা' : 'Sports'}</span>
+                      </button>
+                    ) : document.pictureInPictureEnabled ? (
+                      <button
+                        type="button"
+                        onClick={() => void togglePiP()}
+                        className="py-1.5 px-2 rounded-lg bg-[#1a2238] hover:bg-[#25314f] border border-white/10 text-[10.5px] font-semibold text-slate-100 inline-flex items-center justify-center gap-1"
+                      >
+                        <PictureInPicture2 className="w-3 h-3" />
+                        <span>PiP</span>
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>

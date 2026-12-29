@@ -15,8 +15,8 @@ export default defineConfig(() => {
         includeAssets: ['favicon-32x32.png', 'apple-touch-icon.png', 'pwa-192x192.png'],
         manifest: {
           id: '/',
-          name: '𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥',
-          short_name: '𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥',
+          name: 'Fahim Official Smart Live TV',
+          short_name: 'Fahim TV',
           description:
             'Global live TV streaming app for Android, iPhone, PC, and Smart TV with adaptive quality.',
           theme_color: '#0B0D11',
@@ -47,10 +47,48 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          skipWaiting: true,
+          clientsClaim: true,
+          cleanupOutdatedCaches: true,
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globIgnores: [
+            '**/assets/aistudio/Screenshot_*',
+            '**/Screenshot_*',
+            'assets/aistudio/Screenshot_*',
+            '**/assets/channel-logos/**',
+            'assets/channel-logos/**',
+          ],
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
+            {
+              urlPattern: /\/assets\/channel-logos\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'channel-logos-local-cache',
+                expiration: {
+                  maxEntries: 250,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /\/api\/logo-proxy\?.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'channel-logos-proxy-cache',
+                expiration: {
+                  maxEntries: 400,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
@@ -108,6 +146,18 @@ export default defineConfig(() => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
+      },
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/hls.js')) return 'vendor-hls';
+            if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) return 'vendor-firebase';
+            if (id.includes('node_modules/lucide-react')) return 'vendor-icons';
+            return undefined;
+          },
+        },
       },
     },
     server: {
