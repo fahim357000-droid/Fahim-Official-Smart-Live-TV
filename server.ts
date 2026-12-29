@@ -4341,6 +4341,16 @@ res.json(bundle);
   if (process.env.NODE_ENV === 'production') {
     const distPath = path.resolve(APP_ROOT, 'dist');
     const publicPath = path.resolve(APP_ROOT, 'public');
+    const manifestPath = path.join(distPath, 'manifest.webmanifest');
+    app.get(['/manifest.webmanifest', '/manifest.json'], (_req: Request, res: Response) => {
+      if (fs.existsSync(manifestPath)) {
+        res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.sendFile(manifestPath);
+        return;
+      }
+      res.status(404).json({ error: 'Manifest not found' });
+    });
     app.use(
       express.static(distPath, {
         index: false,
