@@ -12,6 +12,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { APP_CONFIG, resolveBrandLogoUrl } from '../config/appConfig.ts';
+import { resolveAdminApiUrl } from './adminApi.ts';
 import {
   OperationType,
   auth,
@@ -244,10 +245,11 @@ export async function fetchWithRetry(
   init?: RequestInit,
   retries = 2,
 ): Promise<Response> {
+  const targetInput = typeof input === 'string' ? resolveAdminApiUrl(input) : input;
   let lastErr: unknown;
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
-      return await fetch(input, init);
+      return await fetch(targetInput, init);
     } catch (err) {
       lastErr = err;
       if (attempt < retries) {
@@ -263,8 +265,12 @@ function safeId(raw: string): string {
   return ID_RE.test(cleaned) ? cleaned : '';
 }
 
+function clampNum(raw: unknown, fallback: number, min: number, max: number): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= min ? Math.min(max, Math.round(n)) : fallback;
+}
+
 function sanitizeSettingsPayload(raw: AppSettings) {
-  const trialNum = Number(raw.trialMinutes);
   const trimmedBrand = (raw.brandName || '').trim().slice(0, 120);
   return {
     brandName: trimmedBrand || '𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥',
@@ -277,12 +283,27 @@ function sanitizeSettingsPayload(raw: AppSettings) {
     bgColorHex: HEX_RE.test(raw.bgColorHex || '') ? raw.bgColorHex.toUpperCase() : '',
     accentColorHex: HEX_RE.test(raw.accentColorHex || '') ? raw.accentColorHex.toUpperCase() : '',
     fontScale: ALLOWED_FONTS.has(raw.fontScale) ? raw.fontScale : 'large',
-    trialMinutes: Number.isFinite(trialNum) ? Math.max(1, Math.min(60, Math.round(trialNum))) : 5,
+    trialEnabled: raw.trialEnabled !== false,
+    trialMinutes: clampNum(raw.trialMinutes, 5, 1, 60),
     announcementEnabled: Boolean(raw.announcementEnabled),
     announcementText: (raw.announcementText || '').trim().slice(0, 220),
+    noticeBoardEnabled: raw.noticeBoardEnabled !== false,
+    sportsEnabled: raw.sportsEnabled !== false,
+    floatingWhatsappEnabled: raw.floatingWhatsappEnabled !== false,
     maintenanceMode: Boolean(raw.maintenanceMode),
+    paymentLabel: (raw.paymentLabel || APP_CONFIG.paymentLabel).trim().slice(0, 60),
     bkashNumber: (raw.bkashNumber || '').trim().slice(0, 22),
     supportWhatsapp: (raw.supportWhatsapp || '').trim().slice(0, 22),
+    helplineNumber: (raw.helplineNumber || APP_CONFIG.helplineDisplay).trim().slice(0, 22),
+    supportEmail: (raw.supportEmail || APP_CONFIG.supportEmail).trim().slice(0, 120),
+    price1m: clampNum(raw.price1m, 80, 1, 100000),
+    price3m: clampNum(raw.price3m, 200, 1, 100000),
+    price6m: clampNum(raw.price6m, 450, 1, 100000),
+    price1y: clampNum(raw.price1y, 800, 1, 100000),
+    days1m: clampNum(raw.days1m, 30, 1, 3650),
+    days3m: clampNum(raw.days3m, 90, 1, 3650),
+    days6m: clampNum(raw.days6m, 180, 1, 3650),
+    days1y: clampNum(raw.days1y, 365, 1, 3650),
     androidApkUrl: (raw.androidApkUrl || '').trim().slice(0, 500),
     androidTvApkUrl: (raw.androidTvApkUrl || '').trim().slice(0, 500),
     windowsExeUrl: (raw.windowsExeUrl || '').trim().slice(0, 500),
@@ -313,12 +334,27 @@ function parseCloudAppSettings(d: Record<string, unknown>): AppSettings {
     fontScale: (ALLOWED_FONTS.has(String(d.fontScale))
       ? String(d.fontScale)
       : 'large') as AppSettings['fontScale'],
-    trialMinutes: Number(d.trialMinutes) || 5,
+    trialEnabled: d.trialEnabled !== false,
+    trialMinutes: clampNum(d.trialMinutes, 5, 1, 60),
     announcementEnabled: Boolean(d.announcementEnabled),
     announcementText: String(d.announcementText ?? ''),
+    noticeBoardEnabled: d.noticeBoardEnabled !== false,
+    sportsEnabled: d.sportsEnabled !== false,
+    floatingWhatsappEnabled: d.floatingWhatsappEnabled !== false,
     maintenanceMode: Boolean(d.maintenanceMode),
-    bkashNumber: String(d.bkashNumber ?? ''),
-    supportWhatsapp: String(d.supportWhatsapp ?? ''),
+    paymentLabel: String(d.paymentLabel ?? APP_CONFIG.paymentLabel) || APP_CONFIG.paymentLabel,
+    bkashNumber: String(d.bkashNumber ?? APP_CONFIG.bkashNumber),
+    supportWhatsapp: String(d.supportWhatsapp ?? APP_CONFIG.supportWhatsappDisplay),
+    helplineNumber: String(d.helplineNumber ?? APP_CONFIG.helplineDisplay),
+    supportEmail: String(d.supportEmail ?? APP_CONFIG.supportEmail),
+    price1m: clampNum(d.price1m, 80, 1, 100000),
+    price3m: clampNum(d.price3m, 200, 1, 100000),
+    price6m: clampNum(d.price6m, 450, 1, 100000),
+    price1y: clampNum(d.price1y, 800, 1, 100000),
+    days1m: clampNum(d.days1m, 30, 1, 3650),
+    days3m: clampNum(d.days3m, 90, 1, 3650),
+    days6m: clampNum(d.days6m, 180, 1, 3650),
+    days1y: clampNum(d.days1y, 365, 1, 3650),
     androidApkUrl: String(d.androidApkUrl ?? ''),
     androidTvApkUrl: String(d.androidTvApkUrl ?? ''),
     windowsExeUrl: String(d.windowsExeUrl ?? ''),

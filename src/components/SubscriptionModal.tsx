@@ -10,20 +10,20 @@ import {
   MessageCircle,
   Phone,
   RefreshCw,
-  Shield,
   Smartphone,
   X,
   XCircle,
 } from 'lucide-react';
 import {
   APP_CONFIG,
-  SUBSCRIPTION_PLANS,
   buildSupportMailtoUrl,
   buildWhatsappUrl,
+  getEffectivePlans,
   resolveBrandLogoUrl,
 } from '../config/appConfig.ts';
 import { TRANSLATIONS, type Lang } from '../i18n/translations.ts';
 import type {
+  AppSettings,
   AuthSession,
   PaymentConfigResponse,
   PaymentMethod,
@@ -36,10 +36,10 @@ interface SubscriptionModalProps {
   open: boolean;
   expiredBanner?: boolean;
   onClose: () => void;
-  onSwitchToAdmin: () => void;
   onDeviceAuthenticated?: (session: AuthSession) => void;
   brandName?: string;
   brandLogoUrl?: string;
+  appSettings?: AppSettings | null;
   lang: Lang;
 }
 
@@ -99,16 +99,37 @@ export function SubscriptionModal({
   open,
   expiredBanner = false,
   onClose,
-  onSwitchToAdmin,
   onDeviceAuthenticated,
   brandName = '𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥',
   brandLogoUrl = APP_CONFIG.defaultLogoUrl,
+  appSettings = null,
   lang,
 }: SubscriptionModalProps) {
   const t = TRANSLATIONS[lang];
+  const effectivePlans = getEffectivePlans(appSettings);
   const [activeTab, setActiveTab] = useState<'pay' | 'login' | 'mac'>('pay');
-  const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlan>(SUBSCRIPTION_PLANS[1]);
+  const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlan>(() => effectivePlans[1]);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    const updated = effectivePlans.find((p) => p.id === selectedPlan.id);
+    if (updated && (updated.priceBdt !== selectedPlan.priceBdt || updated.days !== selectedPlan.days)) {
+      setSelectedPlan(updated);
+    }
+  }, [
+    appSettings?.price1m,
+    appSettings?.price3m,
+    appSettings?.price6m,
+    appSettings?.price1y,
+    appSettings?.days1m,
+    appSettings?.days3m,
+    appSettings?.days6m,
+    appSettings?.days1y,
+    selectedPlan.id,
+    selectedPlan.priceBdt,
+    selectedPlan.days,
+    effectivePlans,
+  ]);
 
   // Direct online payment form state
   const [payerName, setPayerName] = useState('');
@@ -428,8 +449,16 @@ export function SubscriptionModal({
     }
   };
 
-  const targetPayNumber = APP_CONFIG.bkashNumber;
-  const targetPayRaw = APP_CONFIG.bkashRaw;
+  const targetPayNumber = (appSettings?.bkashNumber || APP_CONFIG.bkashNumber).trim() || APP_CONFIG.bkashNumber;
+  const targetPayRaw = (() => {
+    const d = targetPayNumber.replace(/\D/g, '');
+    if (d.startsWith('880') && d.length >= 13) return `0${d.slice(3)}`;
+    return d || APP_CONFIG.bkashRaw;
+  })();
+  const paymentLabel = (appSettings?.paymentLabel || APP_CONFIG.paymentLabel).trim() || APP_CONFIG.paymentLabel;
+  const supportWhatsappDisplay =
+    (appSettings?.supportWhatsapp || APP_CONFIG.supportWhatsappDisplay).trim() || APP_CONFIG.supportWhatsappDisplay;
+  const supportEmail = (appSettings?.supportEmail || APP_CONFIG.supportEmail).trim() || APP_CONFIG.supportEmail;
 
   const paymentWhatsappMessage = lastOrder
     ? lang === 'bn'
@@ -442,6 +471,7 @@ export function SubscriptionModal({
   const supportMailHref = buildSupportMailtoUrl(
     '𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥 Subscription Support',
     `Plan: ${selectedPlan.labelEn} (${selectedPlan.priceBdt} BDT)\n`,
+    supportEmail,
   );
 
   const PLAN_STYLES: Record<
@@ -670,7 +700,7 @@ export function SubscriptionModal({
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {SUBSCRIPTION_PLANS.map((plan) => {
+                  {effectivePlans.map((plan) => {
                     const selected = selectedPlan.id === plan.id;
                     const badge = lang === 'bn' ? plan.badgeBn : plan.badgeEn;
                     const style = PLAN_STYLES[plan.id];
@@ -759,7 +789,9 @@ export function SubscriptionModal({
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
                         <p className="text-xs sm:text-sm font-medium text-pink-200">
-                          {lang === 'bn' ? 'বিকাশ পার্সোনাল নাম্বার (Send Money)' : 'bKash Personal Number (Send Money)'}
+                          {lang === 'bn'
+                            ? `${paymentLabel} (Send Money)`
+                            : `${paymentLabel} (Send Money)`}
                         </p>
                         <p className="text-2xl sm:text-3xl font-mono font-extrabold tabular-nums text-white tracking-wide mt-0.5">
                           {targetPayNumber}
@@ -1021,7 +1053,7 @@ export function SubscriptionModal({
 
           {/* Direct WhatsApp Support CTA */}
           <a
-            href={buildWhatsappUrl(paymentWhatsappMessage)}
+            href={buildWhatsappUrl(paymentWhatsappMessage, supportWhatsappDisplay)}
             target="_blank"
             rel="noopener noreferrer"
             className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm sm:text-base font-extrabold transition-colors shadow-lg"
@@ -1044,18 +1076,9 @@ export function SubscriptionModal({
                 className="inline-flex items-center gap-1.5 text-sky-300 hover:text-sky-200 font-medium"
               >
                 <Mail className="w-4 h-4" />
-                {APP_CONFIG.supportEmail}
+                {supportEmail}
               </a>
             </div>
-
-            <button
-              type="button"
-              onClick={onSwitchToAdmin}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-amber-300 font-bold whitespace-nowrap transition-colors"
-            >
-              <Shield className="w-4 h-4" />
-              {t.adminPanelBtn}
-            </button>
           </div>
         </div>
       </div>

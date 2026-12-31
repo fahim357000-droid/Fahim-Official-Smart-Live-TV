@@ -16,12 +16,10 @@ import {
   Heart,
   Laugh,
   LogOut,
-  Megaphone,
   MessageCircle,
   Moon,
   Music,
   Newspaper,
-  Phone,
   Plus,
   RotateCcw,
   Search,
@@ -37,15 +35,13 @@ import {
 import floralFruitBg from './assets/images/floral_fruit_bg_fast.webp';
 import { ChannelLogo } from './components/ChannelLogo.tsx';
 import { CountrySidebar } from './components/CountrySidebar.tsx';
+import { NoticeBoard, NoticeTicker } from './components/NoticeBoard.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
 import { SupportSection } from './components/SupportSection.tsx';
 import { VideoPlayer } from './components/VideoPlayer.tsx';
 
 const AddPlaylistModal = lazy(() =>
   import('./components/AddPlaylistModal.tsx').then((m) => ({ default: m.AddPlaylistModal })),
-);
-const AdminPanelModal = lazy(() =>
-  import('./components/AdminPanelModal.tsx').then((m) => ({ default: m.AdminPanelModal })),
 );
 const DownloadAppModal = lazy(() =>
   import('./components/DownloadAppModal.tsx').then((m) => ({ default: m.DownloadAppModal })),
@@ -56,7 +52,7 @@ const LiveSportsSchedule = lazy(() =>
 const SubscriptionModal = lazy(() =>
   import('./components/SubscriptionModal.tsx').then((m) => ({ default: m.SubscriptionModal })),
 );
-import { APP_CONFIG, buildWhatsappUrl, resolveBrandLogoUrl } from './config/appConfig.ts';
+import { APP_CONFIG, buildWhatsappUrl, getEffectivePlans, resolveBrandLogoUrl } from './config/appConfig.ts';
 import { usePWAInstall, type DevicePlatform } from './hooks/usePWAInstall.ts';
 import { TRANSLATIONS, type Lang } from './i18n/translations.ts';
 import type { AppSettings, AuthSession, CatalogResponse, CategorySummary, CountrySummary, SportsFixture, TvChannel } from './types/tv.ts';
@@ -295,7 +291,6 @@ export default function App() {
   };
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [subModalOpen, setSubModalOpen] = useState(false);
-  const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [sportsScheduleOpen, setSportsScheduleOpen] = useState(false);
   const [appSettings, setAppSettings] = useState<AppSettings | null>(null);
   const [catalogReloadTick, setCatalogReloadTick] = useState(0);
@@ -358,9 +353,32 @@ export default function App() {
         });
     });
 
+    // Lightweight real-time live sync from standalone /admin software (zero extra bundle size)
+    let es: EventSource | null = null;
+    if (typeof EventSource !== 'undefined') {
+      try {
+        es = new EventSource('/api/events');
+        es.onmessage = (event) => {
+          try {
+            const payload = JSON.parse(event.data) as { scope?: string };
+            if (payload.scope === 'settings') {
+              void fetchAppSettings();
+            } else if (payload.scope === 'catalog') {
+              setCatalogReloadTick((n) => n + 1);
+            }
+          } catch {
+            // Ignore malformed event
+          }
+        };
+      } catch {
+        // Ignore EventSource errors on restricted browsers
+      }
+    }
+
     return () => {
       active = false;
       unsubSettings?.();
+      es?.close();
     };
   }, [fetchAppSettings]);
 
@@ -762,7 +780,7 @@ export default function App() {
 
   // Keep Admin Panel permanently signed in — only boots Firebase SDK when user is an admin or opened Admin Panel
   const shouldActivateFirebaseWatch =
-    adminModalOpen || authSession?.role === 'admin' || hasAdminHint();
+    authSession?.role === 'admin' || hasAdminHint();
 
   useEffect(() => {
     if (!shouldActivateFirebaseWatch) return;
@@ -1660,105 +1678,47 @@ export default function App() {
     appSettings?.bgColorHex && /^#[0-9a-fA-F]{6}$/.test(appSettings.bgColorHex),
   );
 
-  const noticeTickerSlot = useMemo(() => {
-    const renderNoticeSegments = (keyPrefix: string) => (
-      <span className="inline-flex items-center gap-2.5 pr-12 shrink-0">
-        <span className="text-amber-200">
-          {lang === 'bn'
-            ? '📺 সকল লাইভ প্রিমিয়াম চ্যানেল ও লাইভ খেলা দেখতে বিকাশে সেন্ড মানি করুন'
-            : '📺 Watch all live premium TV & sports — send money via bKash'}
-        </span>
-        <span className="text-amber-400" aria-hidden="true">✦</span>
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-pink-500/25 border border-pink-400/60 text-pink-100">
-          <span>{lang === 'bn' ? '💳 বিকাশ:' : '💳 bKash:'}</span>
-          <span className="font-mono font-extrabold text-pink-200 tracking-wide">{bkashNumber}</span>
-        </span>
-        <span className="text-emerald-400" aria-hidden="true">✦</span>
-        <span className="text-emerald-300">
-          {lang === 'bn'
-            ? '✅ পেমেন্ট শেষে ট্রানজেকশন আইডি দিয়ে সাথে সাথেই চালু করুন'
-            : '✅ Submit your Transaction ID for instant activation'}
-        </span>
-        <span className="text-lime-400" aria-hidden="true">✦</span>
-        <span className="inline-flex items-center gap-1 text-lime-200">
-          <span>💬 WhatsApp:</span>
-          <span className="font-mono font-bold text-white">{bkashNumber}</span>
-        </span>
-        <span className="text-sky-400" aria-hidden="true">✦</span>
-        <span className="inline-flex items-center gap-1 text-sky-300">
-          <span>{lang === 'bn' ? '📞 হেল্পলাইন:' : '📞 Helpline:'}</span>
-          <span className="font-mono font-bold text-sky-100">+8809611290610</span>
-        </span>
-        <span className="text-violet-400" aria-hidden="true">✦</span>
-        <span className="text-violet-200">
-          {lang === 'bn'
-            ? '🌍 দেশ-বিদেশের ১০,০০০+ লাইভ টিভি চ্যানেল উপভোগ করুন'
-            : '🌍 Enjoy 10,000+ live TV channels worldwide'}
-        </span>
-        {cleanCustomAnnouncement && (
-          <>
-            <span className="text-yellow-400" aria-hidden="true">✦</span>
-            <span className="text-yellow-200" key={`${keyPrefix}-custom`}>
-              ✨ {cleanCustomAnnouncement}
-            </span>
-          </>
-        )}
-      </span>
-    );
+  const handleOpenPlans = useCallback(() => setSubModalOpen(true), []);
+  const paymentLabel =
+    (appSettings?.paymentLabel || APP_CONFIG.paymentLabel).trim() || APP_CONFIG.paymentLabel;
+  const whatsappDisplay =
+    (appSettings?.supportWhatsapp || APP_CONFIG.supportWhatsappDisplay).trim() ||
+    APP_CONFIG.supportWhatsappDisplay;
+  const helplineDisplay =
+    (appSettings?.helplineNumber || APP_CONFIG.helplineDisplay).trim() ||
+    APP_CONFIG.helplineDisplay;
+  const trialEnabled = appSettings?.trialEnabled !== false;
+  const tickerEnabled = appSettings?.announcementEnabled !== false;
+  const noticeBoardEnabled = appSettings?.noticeBoardEnabled !== false;
+  const sportsEnabled = appSettings?.sportsEnabled !== false;
+  const floatingWhatsappEnabled = appSettings?.floatingWhatsappEnabled !== false;
+  const effectivePlans = useMemo(
+    () => getEffectivePlans(appSettings),
+    [
+      appSettings?.price1m,
+      appSettings?.price3m,
+      appSettings?.price6m,
+      appSettings?.price1y,
+      appSettings?.days1m,
+      appSettings?.days3m,
+      appSettings?.days6m,
+      appSettings?.days1y,
+    ],
+  );
 
-    return (
-      <div
-        className="rounded-xl bg-gradient-to-r from-pink-500 via-amber-400 to-emerald-400 p-[1.5px] shadow-lg"
-        role="region"
-        aria-label={lang === 'bn' ? 'প্রিমিয়াম নোটিশ' : 'Premium Notice'}
-      >
-        <div className="rounded-[10.5px] bg-gradient-to-r from-[#281136] via-[#111f3f] to-[#0e2a30] flex items-center gap-2 px-2 py-1.5 sm:px-2.5 sm:py-2 overflow-hidden">
-          {/* Vibrant Pinned Notice Badge (single marquee animation only for smooth Android frames) */}
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 text-white text-[10px] sm:text-xs font-extrabold tracking-wide shrink-0 shadow-md">
-            <span className="w-1.5 h-1.5 rounded-full bg-white" aria-hidden="true" />
-            <Megaphone className="w-3.5 h-3.5 shrink-0" />
-            <span>{lang === 'bn' ? 'নোটিশ' : 'NOTICE'}</span>
-          </span>
-
-          {/* Colorful Smooth Scrolling Marquee Text */}
-          <div className="notice-marquee-wrapper flex-1 min-w-0">
-            <div className="notice-marquee-track text-xs sm:text-[13px] font-bold">
-              {renderNoticeSegments('a')}
-              <span aria-hidden="true" className="inline-flex shrink-0">
-                {renderNoticeSegments('b')}
-              </span>
-            </div>
-          </div>
-
-          {/* Vibrant Pinned Quick Contact Icons */}
-          <div className="flex items-center gap-1 shrink-0">
-            <a
-              href={buildWhatsappUrl(
-                lang === 'bn'
-                  ? `আসসালামু আলাইকুম, বিকাশ (${bkashNumber}) পেমেন্ট ও সাবস্ক্রিপশন সম্পর্কে জানতে চাই।`
-                  : `Hello, I need help with bKash (${bkashNumber}) subscription activation.`,
-              )}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="WhatsApp"
-              title={`WhatsApp (${bkashNumber})`}
-              className="w-7 h-7 rounded-lg bg-gradient-to-br from-emerald-400 to-green-600 hover:from-emerald-300 hover:to-green-500 text-white flex items-center justify-center shadow-sm transition-colors"
-            >
-              <MessageCircle className="w-3.5 h-3.5" />
-            </a>
-            <a
-              href="tel:+8809611290610"
-              aria-label={lang === 'bn' ? 'কল করুন' : 'Call'}
-              title="+8809611290610"
-              className="w-7 h-7 rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 hover:from-sky-300 hover:to-blue-500 text-white flex items-center justify-center shadow-sm transition-colors"
-            >
-              <Phone className="w-3.5 h-3.5" />
-            </a>
-          </div>
-        </div>
-      </div>
-    );
-  }, [lang, bkashNumber, cleanCustomAnnouncement]);
+  const noticeTickerSlot = useMemo(
+    () =>
+      tickerEnabled ? (
+        <NoticeTicker
+          bkashNumber={bkashNumber}
+          whatsappDisplay={whatsappDisplay}
+          paymentLabel={paymentLabel}
+          helplineNumber={helplineDisplay}
+          customAnnouncement={cleanCustomAnnouncement}
+        />
+      ) : null,
+    [tickerEnabled, bkashNumber, whatsappDisplay, paymentLabel, helplineDisplay, cleanCustomAnnouncement],
+  );
 
   const handleSelectCountry = useCallback((code: string) => {
     setViewMode('catalog');
@@ -1766,8 +1726,6 @@ export default function App() {
     setPage(1);
   }, []);
   const handleCloseMobileSidebar = useCallback(() => setMobileSidebarOpen(false), []);
-  const handleOpenPlans = useCallback(() => setSubModalOpen(true), []);
-  const handleOpenAdmin = useCallback(() => setAdminModalOpen(true), []);
 
   return (
     <div className="relative min-h-screen app-shell-bg text-slate-100 flex flex-col overflow-x-clip">
@@ -1837,22 +1795,24 @@ export default function App() {
           >
             {t.navBangladesh}
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setSportsScheduleOpen(true);
-              window.setTimeout(() => {
-                document.getElementById('live-sports-schedule')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              }, 80);
-            }}
-            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-              sportsScheduleOpen || (viewMode === 'catalog' && selectedCategory === 'sports')
-                ? 'bg-emerald-500/20 text-emerald-300'
-                : 'text-slate-300 hover:text-white hover:bg-white/5'
-            }`}
-          >
-            {t.navSports}
-          </button>
+          {sportsEnabled && (
+            <button
+              type="button"
+              onClick={() => {
+                setSportsScheduleOpen(true);
+                window.setTimeout(() => {
+                  document.getElementById('live-sports-schedule')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }, 80);
+              }}
+              className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                sportsScheduleOpen || (viewMode === 'catalog' && selectedCategory === 'sports')
+                  ? 'bg-emerald-500/20 text-emerald-300'
+                  : 'text-slate-300 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              {t.navSports}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -1877,16 +1837,6 @@ export default function App() {
         </nav>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setAdminModalOpen(true)}
-            title={t.adminPanelBtn}
-            aria-label={t.adminPanelBtn}
-            className="inline-flex items-center gap-1.5 px-2.5 py-2 sm:px-3 rounded-xl bg-[#1A1F2B] hover:bg-[#232A3A] border border-amber-400/45 text-amber-300 text-xs sm:text-sm font-semibold shadow-sm transition-colors whitespace-nowrap shrink-0"
-          >
-            <Shield className="w-4 h-4 shrink-0" />
-            <span className="hidden sm:inline">{lang === 'bn' ? 'অ্যাডমিন' : 'Admin'}</span>
-          </button>
           <button
             type="button"
             onClick={() => openDownload()}
@@ -1935,15 +1885,21 @@ export default function App() {
             trialError={trialError}
             trialExpired={trialExpiredNotice}
             trialTotalMinutes={appSettings?.trialMinutes ?? 5}
+            trialEnabled={trialEnabled}
+            plans={effectivePlans}
             brandName={brandName}
             brandLogoUrl={brandLogoUrl}
             noticeSlot={noticeTickerSlot}
-            onOpenSportsSchedule={() => {
-              setSportsScheduleOpen(true);
-              window.setTimeout(() => {
-                document.getElementById('live-sports-schedule')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              }, 80);
-            }}
+            onOpenSportsSchedule={
+              sportsEnabled
+                ? () => {
+                    setSportsScheduleOpen(true);
+                    window.setTimeout(() => {
+                      document.getElementById('live-sports-schedule')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }, 80);
+                  }
+                : undefined
+            }
           />
 
           {/* Account Status & Admin Panel Strip (moved higher up directly below player!) */}
@@ -1979,39 +1935,33 @@ export default function App() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setSportsScheduleOpen((v) => !v);
-                  if (!sportsScheduleOpen) {
-                    window.setTimeout(() => {
-                      document.getElementById('live-sports-schedule')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }, 80);
-                  }
-                }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors whitespace-nowrap ${
-                  sportsScheduleOpen
-                    ? 'bg-emerald-500 border-emerald-300 text-slate-950'
-                    : 'bg-emerald-500/20 hover:bg-emerald-500/35 border-emerald-400/50 text-emerald-200'
-                }`}
-              >
-                <Trophy className="w-3.5 h-3.5" />
-                <span>{lang === 'bn' ? 'খেলার সূচি' : 'Match Fixtures'}</span>
-              </button>
+              {sportsEnabled && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSportsScheduleOpen((v) => !v);
+                    if (!sportsScheduleOpen) {
+                      window.setTimeout(() => {
+                        document.getElementById('live-sports-schedule')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }, 80);
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors whitespace-nowrap ${
+                    sportsScheduleOpen
+                      ? 'bg-emerald-500 border-emerald-300 text-slate-950'
+                      : 'bg-emerald-500/20 hover:bg-emerald-500/35 border-emerald-400/50 text-emerald-200'
+                  }`}
+                >
+                  <Trophy className="w-3.5 h-3.5" />
+                  <span>{lang === 'bn' ? 'খেলার সূচি' : 'Match Fixtures'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => openSubscribe('plans')}
                 className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors whitespace-nowrap"
               >
                 {t.navPlans}
-              </button>
-              <button
-                type="button"
-                onClick={() => setAdminModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1A1F2B] hover:bg-[#232A3A] border border-amber-400/45 text-xs font-bold text-amber-300 transition-colors whitespace-nowrap"
-              >
-                <Shield className="w-3.5 h-3.5" />
-                <span>{t.adminPanelBtn}</span>
               </button>
               {authSession && (
                 <button
@@ -2036,7 +1986,7 @@ export default function App() {
           )}
 
           {/* Real Live & Upcoming Sports Fixtures Panel (lazy-loaded on open) */}
-          {sportsScheduleOpen && (
+          {sportsEnabled && sportsScheduleOpen && (
             <Suspense fallback={null}>
               <LiveSportsSchedule
                 open={sportsScheduleOpen}
@@ -2067,9 +2017,11 @@ export default function App() {
               </button>
             </div>
 
-            {/* 3 Primary Highlight Cards — 3-column grid on mobile too! */}
-            <div className="grid grid-cols-3 gap-2 sm:gap-3">
-              {hubPrimaryItems.map((item) => {
+            {/* Primary Highlight Cards */}
+            <div className={`grid gap-2 sm:gap-3 ${sportsEnabled ? 'grid-cols-3' : 'grid-cols-2'}`}>
+              {hubPrimaryItems
+                .filter((item) => sportsEnabled || item.id !== 'sports')
+                .map((item) => {
                 const Icon = item.Icon;
                 const active = viewMode === 'catalog' && selectedCategory === item.id;
                 return (
@@ -2695,9 +2647,21 @@ export default function App() {
           {/* Subscription Pricing & Support Contact Section */}
           <SupportSection
             lang={lang}
+            appSettings={appSettings}
             onOpenPlans={handleOpenPlans}
-            onOpenAdmin={handleOpenAdmin}
           />
+
+          {/* English Premium Subscription Notice Board at the Bottom */}
+          {noticeBoardEnabled && (
+            <NoticeBoard
+              bkashNumber={bkashNumber}
+              whatsappDisplay={whatsappDisplay}
+              paymentLabel={paymentLabel}
+              helplineNumber={helplineDisplay}
+              customAnnouncement={cleanCustomAnnouncement}
+              onOpenPlans={handleOpenPlans}
+            />
+          )}
 
           {/* Minimal Footer */}
           <footer className="mt-8 pt-5 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-slate-300">
@@ -2728,20 +2692,23 @@ export default function App() {
       <OfflineIndicator lang={lang} />
 
       {/* Floating WhatsApp Support Button */}
-      <a
-        href={buildWhatsappUrl(
-          lang === 'bn'
-            ? 'আসসালামু আলাইকুম, 𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥 সম্পর্কে সাহায্য প্রয়োজন।'
-            : 'Hello, I need help with 𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥.',
-        )}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={t.supportWhatsapp}
-        title={t.supportWhatsapp}
-        className="fixed bottom-5 right-5 z-40 w-12 h-12 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white shadow-xl flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
-      >
-        <MessageCircle className="w-6 h-6" />
-      </a>
+      {floatingWhatsappEnabled && (
+        <a
+          href={buildWhatsappUrl(
+            lang === 'bn'
+              ? 'আসসালামু আলাইকুম, 𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥 সম্পর্কে সাহায্য প্রয়োজন।'
+              : 'Hello, I need help with 𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥.',
+            whatsappDisplay,
+          )}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={t.supportWhatsapp}
+          title={t.supportWhatsapp}
+          className="fixed bottom-5 right-5 z-40 w-12 h-12 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white shadow-xl flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+        >
+          <MessageCircle className="w-6 h-6" />
+        </a>
+      )}
 
       {/* Modals (lazy-loaded & mounted only when opened to reduce mobile RAM) */}
       {downloadOpen && (
@@ -2783,32 +2750,10 @@ export default function App() {
             open={subModalOpen}
             expiredBanner={expiredNotice}
             onClose={() => setSubModalOpen(false)}
-            onSwitchToAdmin={() => {
-              setSubModalOpen(false);
-              setAdminModalOpen(true);
-            }}
             onDeviceAuthenticated={handleAuthenticated}
             brandName={brandName}
             brandLogoUrl={brandLogoUrl}
-            lang={lang}
-          />
-        </Suspense>
-      )}
-
-      {adminModalOpen && (
-        <Suspense fallback={null}>
-          <AdminPanelModal
-            open={adminModalOpen}
-            onClose={() => setAdminModalOpen(false)}
-            authSession={authSession}
-            onAdminAuthenticated={handleAuthenticated}
-            onRefreshAdminSession={() => refreshAdminSessionViaGoogle(true)}
-            onLogout={handleLogout}
             appSettings={appSettings}
-            onDataChanged={(scopes) => {
-              if (scopes.includes('settings')) void fetchAppSettings();
-              if (scopes.includes('catalog')) setCatalogReloadTick((n) => n + 1);
-            }}
             lang={lang}
           />
         </Suspense>

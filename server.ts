@@ -255,14 +255,32 @@ const DEFAULT_TRIAL_MINUTES = 5;
 const TRIAL_DURATION_MS = DEFAULT_TRIAL_MINUTES * 60 * 1000;
 const TRIAL_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
+const DEFAULT_PAYMENT_LABEL = 'bKash / Standard Chartered';
+const DEFAULT_HELPLINE_NUMBER = '+8809611290610';
+const DEFAULT_SUPPORT_EMAIL = 'Fahim53500@gmail.com';
+
 const DEFAULT_APP_SETTINGS: AppSettings = {
+  trialEnabled: true,
   trialMinutes: DEFAULT_TRIAL_MINUTES,
   announcementEnabled: true,
-  announcementText:
-    'Start your trial to watch any channel, or subscribe for permanent access. Support — WhatsApp: +88018-42630091 | Call: +8809611290610',
+  announcementText: '',
+  noticeBoardEnabled: true,
+  sportsEnabled: true,
+  floatingWhatsappEnabled: true,
   maintenanceMode: false,
+  paymentLabel: DEFAULT_PAYMENT_LABEL,
   bkashNumber: '+88018-42630091',
   supportWhatsapp: '+8801842630091',
+  helplineNumber: DEFAULT_HELPLINE_NUMBER,
+  supportEmail: DEFAULT_SUPPORT_EMAIL,
+  price1m: 80,
+  price3m: 200,
+  price6m: 450,
+  price1y: 800,
+  days1m: 30,
+  days3m: 90,
+  days6m: 180,
+  days1y: 365,
   androidApkUrl: '',
   androidTvApkUrl: '',
   windowsExeUrl: '',
@@ -276,6 +294,44 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   fontScale: 'large',
   defaultChannelId: 'SomoyTV.bd',
 };
+
+function clampInt(raw: unknown, fallback: number, min: number, max: number): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= min ? Math.min(max, Math.round(n)) : fallback;
+}
+
+function getDynamicPlanConfig(settings?: Partial<AppSettings> | null): Map<string, { days: number; priceBdt: number }> {
+  return new Map<string, { days: number; priceBdt: number }>([
+    [
+      '1m',
+      {
+        days: clampInt(settings?.days1m, 30, 1, 3650),
+        priceBdt: clampInt(settings?.price1m, 80, 1, 100000),
+      },
+    ],
+    [
+      '3m',
+      {
+        days: clampInt(settings?.days3m, 90, 1, 3650),
+        priceBdt: clampInt(settings?.price3m, 200, 1, 100000),
+      },
+    ],
+    [
+      '6m',
+      {
+        days: clampInt(settings?.days6m, 180, 1, 3650),
+        priceBdt: clampInt(settings?.price6m, 450, 1, 100000),
+      },
+    ],
+    [
+      '1y',
+      {
+        days: clampInt(settings?.days1y, 365, 1, 3650),
+        priceBdt: clampInt(settings?.price1y, 800, 1, 100000),
+      },
+    ],
+  ]);
+}
 
 function sanitizeExternalHttpUrl(raw: unknown): string {
   if (typeof raw !== 'string') return '';
@@ -336,18 +392,42 @@ function normalizeAppSettings(raw: Partial<AppSettings> | undefined | null): App
       ? raw.tagline.trim().slice(0, 120)
       : DEFAULT_TAGLINE;
   return {
+    trialEnabled: raw?.trialEnabled !== false,
     trialMinutes,
     announcementEnabled: Boolean(raw?.announcementEnabled),
     announcementText: typeof raw?.announcementText === 'string' ? raw.announcementText.trim().slice(0, 220) : '',
+    noticeBoardEnabled: raw?.noticeBoardEnabled !== false,
+    sportsEnabled: raw?.sportsEnabled !== false,
+    floatingWhatsappEnabled: raw?.floatingWhatsappEnabled !== false,
     maintenanceMode: Boolean(raw?.maintenanceMode),
+    paymentLabel:
+      typeof raw?.paymentLabel === 'string' && raw.paymentLabel.trim()
+        ? raw.paymentLabel.trim().slice(0, 60)
+        : DEFAULT_PAYMENT_LABEL,
     bkashNumber:
       typeof raw?.bkashNumber === 'string'
         ? raw.bkashNumber.replace(/[^\d+\- ]/g, '').trim().slice(0, 22)
-        : '',
+        : DEFAULT_APP_SETTINGS.bkashNumber,
     supportWhatsapp:
       typeof raw?.supportWhatsapp === 'string'
         ? raw.supportWhatsapp.replace(/[^\d+\- ]/g, '').trim().slice(0, 22)
-        : '',
+        : DEFAULT_APP_SETTINGS.supportWhatsapp,
+    helplineNumber:
+      typeof raw?.helplineNumber === 'string' && raw.helplineNumber.trim()
+        ? raw.helplineNumber.replace(/[^\d+\- ]/g, '').trim().slice(0, 22)
+        : DEFAULT_HELPLINE_NUMBER,
+    supportEmail:
+      typeof raw?.supportEmail === 'string' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(raw.supportEmail.trim())
+        ? raw.supportEmail.trim().slice(0, 120)
+        : DEFAULT_SUPPORT_EMAIL,
+    price1m: clampInt(raw?.price1m, 80, 1, 100000),
+    price3m: clampInt(raw?.price3m, 200, 1, 100000),
+    price6m: clampInt(raw?.price6m, 450, 1, 100000),
+    price1y: clampInt(raw?.price1y, 800, 1, 100000),
+    days1m: clampInt(raw?.days1m, 30, 1, 3650),
+    days3m: clampInt(raw?.days3m, 90, 1, 3650),
+    days6m: clampInt(raw?.days6m, 180, 1, 3650),
+    days1y: clampInt(raw?.days1y, 365, 1, 3650),
     androidApkUrl: sanitizeExternalHttpUrl(raw?.androidApkUrl),
     androidTvApkUrl: sanitizeExternalHttpUrl(raw?.androidTvApkUrl),
     windowsExeUrl: sanitizeExternalHttpUrl(raw?.windowsExeUrl),
@@ -1043,7 +1123,7 @@ function activateSubscriberForPayment(
   noteLabel: string,
   autoVerified = false,
 ): SubscriberRecord {
-  const planInfo = PLAN_CONFIG.get(payment.planId);
+  const planInfo = getDynamicPlanConfig(store.settings).get(payment.planId);
   const days = planInfo?.days ?? payment.days;
   const amountPaid = planInfo?.priceBdt ?? payment.amountBdt;
   const now = Date.now();
@@ -1221,6 +1301,12 @@ async function loadGlobalCatalog(): Promise<CatalogCache> {
       'JagoNews24.bd',
       'OnkarNews.in',
       'UBangla.in',
+      'TheJungleBook.in',
+      'DisneyChannelKids.us',
+      'KSASports1.sa',
+      'KSASports2.sa',
+      'KSASports3.sa',
+      'KSASports4.sa',
     ]);
 
     const DEAD_STREAM_PATTERNS: RegExp[] = [
@@ -1231,9 +1317,13 @@ async function loadGlobalCatalog(): Promise<CatalogCache> {
       /^https?:\/\/cdn-1\.netplaygo\.com\.br\/CARTOONITO\//i,
       /^https?:\/\/stream\.ottlive\.co\.in\/(onkarnews|ubangla)\//i,
       /^https?:\/\/cdn\.ottlive\.co\.in\/kolkatatv\//i,
-      /^https?:\/\/tvsen5\.aynaott\.com\/(RtvHD|banglavision|maasrangatv|atnbangla|xV4jEKf3D9zc|TnMn5kZz8aLm)\//i,
+      /^https?:\/\/tvsen5\.aynaott\.com\/(RtvHD|banglavision|maasrangatv|atnbangla|xV4jEKf3D9zc|TnMn5kZz8aLm|disney)\//i,
       /^https?:\/\/tvsen6\.aynaott\.com\/(6xyZ3N4oHv2KBJdB6W4p|Epm7WrFa|kolkatatv)\//i,
       /^https?:\/\/app24\.jagobd\.com\.bd\//i,
+      /^https?:\/\/m3u8-byte\.alwaysdata\.net\//i,
+      /^https?:\/\/lbgo\.bozztv\.com\/ssh101\/ssh101\/pksportshd\//i,
+      /^https?:\/\/svs\.itworkscdn\.net\/smc4sportslive\//i,
+      /^https?:\/\/cc-4bhi5osabejc9\.akamaized\.net\/.*\/junglebook\.m3u8/i,
     ];
 
     const isKnownDeadStreamUrl = (url: string): boolean =>
@@ -1433,6 +1523,10 @@ function isPrivateIp(ip: string): boolean {
   return true;
 }
 
+const DNS_VALIDATION_CACHE_TTL_MS = 60_000;
+const DNS_VALIDATION_CACHE_MAX = 1500;
+const validatedHostCache = new Map<string, { ok: boolean; expiresAt: number }>();
+
 async function validateExternalStreamUrl(rawUrl: string): Promise<URL> {
   const parsed = new URL(rawUrl);
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
@@ -1452,13 +1546,46 @@ async function validateExternalStreamUrl(rawUrl: string): Promise<URL> {
     if (isPrivateIp(host)) {
       throw new Error('Blocked private IP');
     }
-  } else {
-    const resolved = await dns.lookup(host, { all: true });
-    if (resolved.length === 0 || resolved.some((r) => isPrivateIp(r.address))) {
+    return parsed;
+  }
+
+  const cached = validatedHostCache.get(host);
+  const now = Date.now();
+  if (cached && cached.expiresAt > now) {
+    if (!cached.ok) {
       throw new Error('Blocked resolved private IP');
     }
+    return parsed;
+  }
+
+  const resolved = await dns.lookup(host, { all: true });
+  const ok = resolved.length > 0 && !resolved.some((r) => isPrivateIp(r.address));
+  if (validatedHostCache.size >= DNS_VALIDATION_CACHE_MAX) {
+    const oldest = validatedHostCache.keys().next().value;
+    if (oldest) validatedHostCache.delete(oldest);
+  }
+  validatedHostCache.set(host, { ok, expiresAt: now + DNS_VALIDATION_CACHE_TTL_MS });
+  if (!ok) {
+    throw new Error('Blocked resolved private IP');
   }
   return parsed;
+}
+
+// --- Real-Time Live Sync Event Bus (Server-Sent Events for /admin -> Live TV auto-update) ---
+const sseClients = new Set<Response>();
+const MAX_SSE_CLIENTS = 200;
+let liveSyncVersion = Date.now();
+
+function broadcastLiveEvent(scope: 'settings' | 'catalog'): void {
+  liveSyncVersion = Date.now();
+  const payload = `data: ${JSON.stringify({ scope, version: liveSyncVersion })}\n\n`;
+  for (const client of Array.from(sseClients)) {
+    try {
+      client.write(payload);
+    } catch {
+      sseClients.delete(client);
+    }
+  }
 }
 
 function buildProxyUrl(
@@ -1524,6 +1651,34 @@ async function createApp() {
       },
     }),
   );
+  // CORS support for separately hosted standalone Admin Software (e.g. Render Static Site / Netlify / Vercel)
+  const allowedAdminOrigins = new Set(
+    (process.env.ADMIN_ALLOWED_ORIGINS || '')
+      .split(',')
+      .map((s) => s.trim().replace(/\/+$/, ''))
+      .filter(Boolean),
+  );
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    const origin = (req.headers.origin || '').trim().replace(/\/+$/, '');
+    if (origin) {
+      const isLocalDev =
+        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin) &&
+        process.env.NODE_ENV !== 'production';
+      if (allowedAdminOrigins.has(origin) || isLocalDev) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+        res.setHeader('Access-Control-Max-Age', '86400');
+      }
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
   // Higher JSON body limit only for authenticated admin restore & settings (base64 logo / full snapshot)
   app.use('/api/admin/cloud-restore', express.json({ limit: '2mb' }));
   app.use('/api/admin/settings', express.json({ limit: '1mb' }));
@@ -1713,8 +1868,9 @@ res.json(bundle);
       return;
     }
 
+    const store = ensureStore();
     const planIdRaw = typeof req.body?.planId === 'string' ? req.body.planId.trim() : '';
-    const planInfo = PLAN_CONFIG.get(planIdRaw);
+    const planInfo = getDynamicPlanConfig(store.settings).get(planIdRaw);
     if (!planInfo || (planIdRaw !== '1m' && planIdRaw !== '3m' && planIdRaw !== '6m' && planIdRaw !== '1y')) {
       res.status(400).json({ error: 'invalid_plan', message: 'Invalid subscription plan selected.' });
       return;
@@ -1727,7 +1883,6 @@ res.json(bundle);
     }
 
     const name = sanitizeText(req.body?.name, 80) || phone;
-    const store = ensureStore();
     const now = Date.now();
     let orderId = generateOrderId();
     while (store.paymentRequests.some((p) => p.orderId === orderId)) {
@@ -1913,7 +2068,7 @@ res.json(bundle);
     }
 
     const planIdRaw = typeof req.body?.planId === 'string' ? req.body.planId.trim() : '';
-    const planInfo = PLAN_CONFIG.get(planIdRaw);
+    const planInfo = getDynamicPlanConfig(ensureStore().settings).get(planIdRaw);
     if (!planInfo || (planIdRaw !== '1m' && planIdRaw !== '3m' && planIdRaw !== '6m' && planIdRaw !== '1y')) {
       res.status(400).json({ error: 'invalid_plan', message: 'Invalid subscription plan selected.' });
       return;
@@ -2101,6 +2256,13 @@ res.json(bundle);
 
     const now = Date.now();
     const store = ensureStore();
+    if (store.settings.trialEnabled === false) {
+      res.status(403).json({
+        error: 'trial_disabled',
+        message: 'Trial access is currently turned off by the admin. Please subscribe to watch.',
+      });
+      return;
+    }
     let pruned = false;
     for (const [k, claim] of Object.entries(store.trialClaims)) {
       if (!claim || claim.cooldownUntil <= now) {
@@ -2335,7 +2497,7 @@ res.json(bundle);
     const txId = sanitizeText(req.body?.txId, 60);
     const note = sanitizeText(req.body?.note, 200);
 
-    const planInfo = PLAN_CONFIG.get(planId);
+    const planInfo = getDynamicPlanConfig(ensureStore().settings).get(planId);
     const customDays = Number(req.body?.days);
     const days = Number.isFinite(customDays) && customDays > 0
       ? Math.min(3650, Math.round(customDays))
@@ -2469,6 +2631,8 @@ res.json(bundle);
       defaultChannelId: cleaned[0] || '',
     });
     saveStore(store);
+    broadcastLiveEvent('catalog');
+    broadcastLiveEvent('settings');
     res.json({ ok: true, channelOrder: store.channelOrder, settings: store.settings });
   });
 
@@ -2485,16 +2649,36 @@ res.json(bundle);
     const current = normalizeAppSettings(store.settings);
     const body = req.body && typeof req.body === 'object' ? (req.body as Partial<AppSettings>) : {};
     const merged: AppSettings = normalizeAppSettings({
+      trialEnabled: body.trialEnabled !== undefined ? body.trialEnabled : current.trialEnabled,
       trialMinutes: body.trialMinutes !== undefined ? body.trialMinutes : current.trialMinutes,
       announcementEnabled:
         body.announcementEnabled !== undefined ? body.announcementEnabled : current.announcementEnabled,
       announcementText:
         body.announcementText !== undefined ? body.announcementText : current.announcementText,
+      noticeBoardEnabled:
+        body.noticeBoardEnabled !== undefined ? body.noticeBoardEnabled : current.noticeBoardEnabled,
+      sportsEnabled: body.sportsEnabled !== undefined ? body.sportsEnabled : current.sportsEnabled,
+      floatingWhatsappEnabled:
+        body.floatingWhatsappEnabled !== undefined
+          ? body.floatingWhatsappEnabled
+          : current.floatingWhatsappEnabled,
       maintenanceMode:
         body.maintenanceMode !== undefined ? body.maintenanceMode : current.maintenanceMode,
+      paymentLabel: body.paymentLabel !== undefined ? body.paymentLabel : current.paymentLabel,
       bkashNumber: body.bkashNumber !== undefined ? body.bkashNumber : current.bkashNumber,
       supportWhatsapp:
         body.supportWhatsapp !== undefined ? body.supportWhatsapp : current.supportWhatsapp,
+      helplineNumber:
+        body.helplineNumber !== undefined ? body.helplineNumber : current.helplineNumber,
+      supportEmail: body.supportEmail !== undefined ? body.supportEmail : current.supportEmail,
+      price1m: body.price1m !== undefined ? body.price1m : current.price1m,
+      price3m: body.price3m !== undefined ? body.price3m : current.price3m,
+      price6m: body.price6m !== undefined ? body.price6m : current.price6m,
+      price1y: body.price1y !== undefined ? body.price1y : current.price1y,
+      days1m: body.days1m !== undefined ? body.days1m : current.days1m,
+      days3m: body.days3m !== undefined ? body.days3m : current.days3m,
+      days6m: body.days6m !== undefined ? body.days6m : current.days6m,
+      days1y: body.days1y !== undefined ? body.days1y : current.days1y,
       androidApkUrl: body.androidApkUrl !== undefined ? body.androidApkUrl : current.androidApkUrl,
       androidTvApkUrl: body.androidTvApkUrl !== undefined ? body.androidTvApkUrl : current.androidTvApkUrl,
       windowsExeUrl: body.windowsExeUrl !== undefined ? body.windowsExeUrl : current.windowsExeUrl,
@@ -2511,7 +2695,60 @@ res.json(bundle);
     });
     store.settings = merged;
     saveStore(store);
+    broadcastLiveEvent('settings');
     res.json({ settings: merged });
+  });
+
+  // Live SSE sync stream so changes made in standalone /admin propagate immediately to all open TV viewers
+  app.get('/api/events', (req: Request, res: Response) => {
+    if (sseClients.size >= MAX_SSE_CLIENTS) {
+      res.status(503).json({ error: 'Too many live sync listeners' });
+      return;
+    }
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    if (typeof res.flushHeaders === 'function') {
+      res.flushHeaders();
+    }
+    sseClients.add(res);
+    res.write(`data: ${JSON.stringify({ scope: 'connected', version: liveSyncVersion })}\n\n`);
+    const heartbeat = setInterval(() => {
+      try {
+        res.write(': ping\n\n');
+      } catch {
+        clearInterval(heartbeat);
+        sseClients.delete(res);
+      }
+    }, 25_000);
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      sseClients.delete(res);
+    });
+  });
+
+  // Dedicated installable PWA manifest for standalone /admin controller software
+  app.get('/admin-manifest.json', (_req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.json({
+      id: '/admin',
+      name: 'Fahim TV Admin Controller',
+      short_name: 'Fahim TV Admin',
+      description: 'Standalone linked Admin Control Software for Fahim Official Smart Live TV.',
+      theme_color: '#120C32',
+      background_color: '#09061B',
+      display: 'standalone',
+      orientation: 'any',
+      start_url: '/admin',
+      scope: '/admin',
+      icons: [
+        { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: '/pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      ],
+    });
   });
 
   // --- Admin Permanent Cloud Vault Sync Endpoints (Firebase Firestore Bridge) ---
@@ -2538,6 +2775,7 @@ res.json(bundle);
 
     if (body.settings && typeof body.settings === 'object') {
       store.settings = normalizeAppSettings(body.settings as Partial<AppSettings>);
+      broadcastLiveEvent('settings');
     }
 
     if (Array.isArray(body.channelOrder)) {
@@ -2555,6 +2793,8 @@ res.json(bundle);
       if (cleaned[0]) {
         store.settings = normalizeAppSettings({ ...store.settings, defaultChannelId: cleaned[0] });
       }
+      broadcastLiveEvent('catalog');
+      broadcastLiveEvent('settings');
     }
 
     if (Array.isArray(body.trustedDevices)) {
@@ -2907,16 +3147,31 @@ res.json(bundle);
     {
       type: 'function' as const,
       name: 'update_app_settings',
-      description: 'Update live app settings & branding/theme: trialMinutes (1-60), announcementEnabled, announcementText, maintenanceMode, bkashNumber, supportWhatsapp, androidApkUrl, androidTvApkUrl, windowsExeUrl, iosAppUrl, brandName, tagline, brandLogoUrl, themePreset (midnight|ocean|royal|emerald|crimson|sunset), bgColorHex, accentColorHex, fontScale (normal|large|xlarge), defaultChannelId.',
+      description: 'Update live app settings, subscription prices/days, contacts, feature toggles & branding/theme: trialEnabled, trialMinutes (1-60), announcementEnabled, announcementText, noticeBoardEnabled, sportsEnabled, floatingWhatsappEnabled, maintenanceMode, paymentLabel, bkashNumber, supportWhatsapp, helplineNumber, supportEmail, price1m, price3m, price6m, price1y, days1m, days3m, days6m, days1y, androidApkUrl, androidTvApkUrl, windowsExeUrl, iosAppUrl, brandName, tagline, brandLogoUrl, themePreset (midnight|ocean|royal|emerald|crimson|sunset), bgColorHex, accentColorHex, fontScale (normal|large|xlarge), defaultChannelId.',
       parameters: {
         type: 'object',
         properties: {
-          trialMinutes: { type: 'number', description: 'Free trial duration in minutes (1 to 60).' },
-          announcementEnabled: { type: 'boolean', description: 'Show or hide top announcement banner.' },
-          announcementText: { type: 'string', description: 'Banner message shown to all users.' },
+          trialEnabled: { type: 'boolean', description: 'Enable or disable trial mode.' },
+          trialMinutes: { type: 'number', description: 'Trial duration in minutes (1 to 60).' },
+          announcementEnabled: { type: 'boolean', description: 'Show or hide top scrolling notice ticker.' },
+          announcementText: { type: 'string', description: 'Custom announcement text shown to all users.' },
+          noticeBoardEnabled: { type: 'boolean', description: 'Show or hide bottom English notice board card.' },
+          sportsEnabled: { type: 'boolean', description: 'Show or hide live sports match fixtures feature.' },
+          floatingWhatsappEnabled: { type: 'boolean', description: 'Show or hide floating corner WhatsApp button.' },
           maintenanceMode: { type: 'boolean', description: 'Turn maintenance notice banner on/off.' },
-          bkashNumber: { type: 'string', description: 'Optional override bKash number shown in app.' },
-          supportWhatsapp: { type: 'string', description: 'Optional override WhatsApp number.' },
+          paymentLabel: { type: 'string', description: 'Payment label e.g. bKash / Standard Chartered.' },
+          bkashNumber: { type: 'string', description: 'Payment number shown in app.' },
+          supportWhatsapp: { type: 'string', description: 'WhatsApp support number.' },
+          helplineNumber: { type: 'string', description: '24/7 Helpline phone number.' },
+          supportEmail: { type: 'string', description: 'Support email address.' },
+          price1m: { type: 'number', description: '1-month subscription price in BDT (1-100000).' },
+          price3m: { type: 'number', description: '3-month subscription price in BDT (1-100000).' },
+          price6m: { type: 'number', description: '6-month subscription price in BDT (1-100000).' },
+          price1y: { type: 'number', description: '1-year subscription price in BDT (1-100000).' },
+          days1m: { type: 'number', description: '1-month plan duration in days (1-3650).' },
+          days3m: { type: 'number', description: '3-month plan duration in days (1-3650).' },
+          days6m: { type: 'number', description: '6-month plan duration in days (1-3650).' },
+          days1y: { type: 'number', description: '1-year plan duration in days (1-3650).' },
           androidApkUrl: { type: 'string', description: 'Direct HTTPS download link for real Android Mobile .apk.' },
           androidTvApkUrl: { type: 'string', description: 'Direct HTTPS download link for real Android TV .apk.' },
           windowsExeUrl: { type: 'string', description: 'Direct HTTPS download link for real Windows .exe/.msix installer.' },
@@ -2995,8 +3250,9 @@ res.json(bundle);
         actions.push({ tool: toolName, summary: 'সঠিক মোবাইল নাম্বার পাওয়া যায়নি', ok: false });
         return { error: 'Invalid phone number (8-15 digits required).' };
       }
-      const planId = typeof args.planId === 'string' && PLAN_CONFIG.has(args.planId) ? args.planId : '1m';
-      const planInfo = PLAN_CONFIG.get(planId)!;
+      const dynPlans = getDynamicPlanConfig(store.settings);
+      const planId = typeof args.planId === 'string' && dynPlans.has(args.planId) ? args.planId : '1m';
+      const planInfo = dynPlans.get(planId)!;
       const customDays = Number(args.days);
       const days = Number.isFinite(customDays) && customDays > 0 ? Math.min(3650, Math.round(customDays)) : planInfo.days;
       const amountRaw = Number(args.amountPaid);
@@ -3195,6 +3451,8 @@ res.json(bundle);
         store.channelOrder = [];
         store.settings = normalizeAppSettings({ ...store.settings, defaultChannelId: '' });
         saveStore(store);
+        broadcastLiveEvent('catalog');
+        broadcastLiveEvent('settings');
         refreshScopes.add('catalog');
         refreshScopes.add('settings');
         actions.push({ tool: toolName, summary: 'চ্যানেলের ক্রম ডিফল্টে রিসেট হয়েছে', ok: true });
@@ -3237,6 +3495,8 @@ res.json(bundle);
           defaultChannelId: store.channelOrder[0] || '',
         });
         saveStore(store);
+        broadcastLiveEvent('catalog');
+        broadcastLiveEvent('settings');
         refreshScopes.add('catalog');
         refreshScopes.add('settings');
         actions.push({ tool: toolName, summary: `"${ch.name}"-কে ${targetIndex + 1} নম্বরে সরানো হয়েছে`, ok: true });
@@ -3248,15 +3508,34 @@ res.json(bundle);
     if (toolName === 'update_app_settings') {
       const current = normalizeAppSettings(store.settings);
       const next = normalizeAppSettings({
+        trialEnabled: typeof args.trialEnabled === 'boolean' ? args.trialEnabled : current.trialEnabled,
         trialMinutes: args.trialMinutes !== undefined ? Number(args.trialMinutes) : current.trialMinutes,
         announcementEnabled:
           typeof args.announcementEnabled === 'boolean' ? args.announcementEnabled : current.announcementEnabled,
         announcementText:
           typeof args.announcementText === 'string' ? args.announcementText : current.announcementText,
+        noticeBoardEnabled:
+          typeof args.noticeBoardEnabled === 'boolean' ? args.noticeBoardEnabled : current.noticeBoardEnabled,
+        sportsEnabled: typeof args.sportsEnabled === 'boolean' ? args.sportsEnabled : current.sportsEnabled,
+        floatingWhatsappEnabled:
+          typeof args.floatingWhatsappEnabled === 'boolean'
+            ? args.floatingWhatsappEnabled
+            : current.floatingWhatsappEnabled,
         maintenanceMode:
           typeof args.maintenanceMode === 'boolean' ? args.maintenanceMode : current.maintenanceMode,
+        paymentLabel: typeof args.paymentLabel === 'string' ? args.paymentLabel : current.paymentLabel,
         bkashNumber: typeof args.bkashNumber === 'string' ? args.bkashNumber : current.bkashNumber,
         supportWhatsapp: typeof args.supportWhatsapp === 'string' ? args.supportWhatsapp : current.supportWhatsapp,
+        helplineNumber: typeof args.helplineNumber === 'string' ? args.helplineNumber : current.helplineNumber,
+        supportEmail: typeof args.supportEmail === 'string' ? args.supportEmail : current.supportEmail,
+        price1m: args.price1m !== undefined ? Number(args.price1m) : current.price1m,
+        price3m: args.price3m !== undefined ? Number(args.price3m) : current.price3m,
+        price6m: args.price6m !== undefined ? Number(args.price6m) : current.price6m,
+        price1y: args.price1y !== undefined ? Number(args.price1y) : current.price1y,
+        days1m: args.days1m !== undefined ? Number(args.days1m) : current.days1m,
+        days3m: args.days3m !== undefined ? Number(args.days3m) : current.days3m,
+        days6m: args.days6m !== undefined ? Number(args.days6m) : current.days6m,
+        days1y: args.days1y !== undefined ? Number(args.days1y) : current.days1y,
         androidApkUrl: typeof args.androidApkUrl === 'string' ? args.androidApkUrl : current.androidApkUrl,
         androidTvApkUrl: typeof args.androidTvApkUrl === 'string' ? args.androidTvApkUrl : current.androidTvApkUrl,
         windowsExeUrl: typeof args.windowsExeUrl === 'string' ? args.windowsExeUrl : current.windowsExeUrl,
@@ -3275,8 +3554,9 @@ res.json(bundle);
       });
       store.settings = next;
       saveStore(store);
+      broadcastLiveEvent('settings');
       refreshScopes.add('settings');
-      actions.push({ tool: toolName, summary: 'অ্যাপ প্রোফাইল ও সেটিংস আপডেট করা হয়েছে', ok: true });
+      actions.push({ tool: toolName, summary: 'অ্যাপ প্রোফাইল, প্যাকেজ মূল্য ও সেটিংস আপডেট করা হয়েছে', ok: true });
       return { ok: true, settings: next };
     }
 
@@ -3317,7 +3597,7 @@ res.json(bundle);
 
     const systemInstruction =
       'You are the 𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥 Admin Control Assistant. Reply concisely and clearly in Bengali (unless the admin writes in English). ' +
-      'You have real tools to inspect stats, manage subscribers, approve/reject bKash payments, manage trusted MAC devices, search/reorder TV channels, and update live app settings & branding/theme (trialMinutes, announcementText, announcementEnabled, maintenanceMode, bkashNumber, supportWhatsapp, androidApkUrl, androidTvApkUrl, windowsExeUrl, iosAppUrl, brandName, tagline, brandLogoUrl, themePreset, bgColorHex, accentColorHex, fontScale, defaultChannelId). ' +
+      'You have real tools to inspect stats, manage subscribers, approve/reject bKash payments, manage trusted MAC devices, search/reorder TV channels, and update live app settings, subscription prices/durations, contacts, feature toggles & branding/theme (trialEnabled, trialMinutes, announcementText, announcementEnabled, noticeBoardEnabled, sportsEnabled, floatingWhatsappEnabled, maintenanceMode, paymentLabel, bkashNumber, supportWhatsapp, helplineNumber, supportEmail, price1m, price3m, price6m, price1y, days1m, days3m, days6m, days1y, androidApkUrl, androidTvApkUrl, windowsExeUrl, iosAppUrl, brandName, tagline, brandLogoUrl, themePreset, bgColorHex, accentColorHex, fontScale, defaultChannelId). ' +
       'Always execute the right tool instead of guessing data, then confirm clearly what was done. Never ask for or expose API keys, passcodes, or secrets.';
 
     const actions: AdminAssistantAction[] = [];
@@ -3931,7 +4211,7 @@ res.json(bundle);
       const lowerRawUrl = validated.pathname.toLowerCase();
       const likelyPlaylist =
         lowerRawUrl.endsWith('.m3u8') || lowerRawUrl.endsWith('.m3u') || lowerRawUrl.includes('.m3u8');
-      const timeoutMs = likelyPlaylist ? 9000 : 12000;
+      const timeoutMs = likelyPlaylist ? 5000 : 8000;
 
       // SSRF-safe manual redirect follower so every hop passes validateExternalStreamUrl
       const fetchSafeRedirects = async (
@@ -4434,6 +4714,7 @@ res.json(bundle);
 
   if (process.env.NODE_ENV === 'production') {
     const distPath = path.resolve(APP_ROOT, 'dist');
+    const distAdminPath = path.resolve(APP_ROOT, 'dist-admin');
     const publicPath = path.resolve(APP_ROOT, 'public');
     const manifestPath = path.join(distPath, 'manifest.webmanifest');
     app.get(['/manifest.webmanifest', '/manifest.json'], (_req: Request, res: Response) => {
@@ -4445,6 +4726,30 @@ res.json(bundle);
       }
       res.status(404).json({ error: 'Manifest not found' });
     });
+
+    // Serve completely standalone Admin Software bundle (`dist-admin/`) when accessed on /admin
+    if (fs.existsSync(distAdminPath)) {
+      app.use(
+        express.static(distAdminPath, {
+          index: false,
+          setHeaders: (res, filePath) => {
+            if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+              res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+            }
+          },
+        }),
+      );
+      app.get(['/admin', '/admin/*'], (_req: Request, res: Response) => {
+        const adminIndex = path.join(distAdminPath, 'admin.html');
+        if (fs.existsSync(adminIndex)) {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          res.sendFile(adminIndex);
+          return;
+        }
+        res.status(404).send('Standalone Admin Software build not found.');
+      });
+    }
+
     app.use(
       express.static(distPath, {
         index: false,
@@ -4491,6 +4796,17 @@ res.json(bundle);
         allowedHosts: true,
       },
       appType: 'spa',
+    });
+    // Serve completely separate standalone Admin HTML entry for /admin in dev mode
+    app.get(['/admin', '/admin/*'], async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const adminHtmlPath = path.resolve(APP_ROOT, 'admin.html');
+        const rawHtml = fs.readFileSync(adminHtmlPath, 'utf-8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+        res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').end(transformed);
+      } catch (err) {
+        next(err);
+      }
     });
     app.use(vite.middlewares);
   }

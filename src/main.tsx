@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
+import { initTvSpatialNavigation } from './utils/tvSpatialNav.ts';
 import './index.css';
 
 interface ErrorBoundaryState {
@@ -41,8 +42,10 @@ class RootErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundary
   }
 }
 
+// Enable pure Android TV / Smart TV D-pad remote navigation (NO mouse mode)
+initTvSpatialNavigation();
+
 if (import.meta.env.DEV) {
-  // Clean up any stale dev service workers that can crash or freeze mobile preview iframes
   if ('serviceWorker' in navigator) {
     void navigator.serviceWorker.getRegistrations().then((registrations) => {
       for (const reg of registrations) {

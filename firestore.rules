@@ -85,12 +85,27 @@ service cloud.firestore {
         'bgColorHex',
         'accentColorHex',
         'fontScale',
+        'trialEnabled',
         'trialMinutes',
         'announcementEnabled',
         'announcementText',
+        'noticeBoardEnabled',
+        'sportsEnabled',
+        'floatingWhatsappEnabled',
         'maintenanceMode',
+        'paymentLabel',
         'bkashNumber',
         'supportWhatsapp',
+        'helplineNumber',
+        'supportEmail',
+        'price1m',
+        'price3m',
+        'price6m',
+        'price1y',
+        'days1m',
+        'days3m',
+        'days6m',
+        'days1y',
         'androidApkUrl',
         'androidTvApkUrl',
         'windowsExeUrl',
@@ -107,12 +122,27 @@ service cloud.firestore {
         && isHexColorOrEmpty(data.bgColorHex)
         && isHexColorOrEmpty(data.accentColorHex)
         && data.fontScale in ['normal', 'large', 'xlarge']
+        && data.trialEnabled is bool
         && data.trialMinutes is number && data.trialMinutes >= 1 && data.trialMinutes <= 60
         && data.announcementEnabled is bool
         && data.announcementText is string && data.announcementText.size() <= 220
+        && data.noticeBoardEnabled is bool
+        && data.sportsEnabled is bool
+        && data.floatingWhatsappEnabled is bool
         && data.maintenanceMode is bool
+        && data.paymentLabel is string && data.paymentLabel.size() <= 60
         && data.bkashNumber is string && data.bkashNumber.size() <= 22
         && data.supportWhatsapp is string && data.supportWhatsapp.size() <= 22
+        && data.helplineNumber is string && data.helplineNumber.size() <= 22
+        && data.supportEmail is string && data.supportEmail.size() <= 120
+        && data.price1m is number && data.price1m >= 1 && data.price1m <= 100000
+        && data.price3m is number && data.price3m >= 1 && data.price3m <= 100000
+        && data.price6m is number && data.price6m >= 1 && data.price6m <= 100000
+        && data.price1y is number && data.price1y >= 1 && data.price1y <= 100000
+        && data.days1m is number && data.days1m >= 1 && data.days1m <= 3650
+        && data.days3m is number && data.days3m >= 1 && data.days3m <= 3650
+        && data.days6m is number && data.days6m >= 1 && data.days6m <= 3650
+        && data.days1y is number && data.days1y >= 1 && data.days1y <= 3650
         && data.androidApkUrl is string && data.androidApkUrl.size() <= 500
         && data.androidTvApkUrl is string && data.androidTvApkUrl.size() <= 500
         && data.windowsExeUrl is string && data.windowsExeUrl.size() <= 500

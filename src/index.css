@@ -168,7 +168,7 @@ html[data-font-scale="xlarge"] {
   align-items: center;
   width: max-content;
   white-space: nowrap;
-  animation: notice-marquee 20s linear infinite;
+  animation: notice-marquee 28s linear infinite;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -195,3 +195,14 @@ html[data-font-scale="xlarge"] {
 ::-webkit-scrollbar-thumb:hover {
   background: #475569;
 }
+
+/* Native Android TV / Smart TV D-pad focus highlight (NO mouse mode needed) */
+html[data-tv-mode="true"] :is(button, a, input, select, textarea, [role="button"], [tabindex]):focus,
+html[data-tv-nav-active="true"] :is(button, a, input, select, textarea, [role="button"], [tabindex]):focus {
+  outline: 3px solid #fbbf24 !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 5px rgba(251, 191, 36, 0.28), 0 8px 24px rgba(0, 0, 0, 0.5) !important;
+  position: relative;
+  z-index: 25;
+}
+

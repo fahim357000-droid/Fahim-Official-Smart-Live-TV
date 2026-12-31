@@ -30,7 +30,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { APP_CONFIG, SUBSCRIPTION_PLANS, resolveBrandLogoUrl } from '../config/appConfig.ts';
+import { APP_CONFIG, getEffectivePlans, resolveBrandLogoUrl } from '../config/appConfig.ts';
 import { TRANSLATIONS, type Lang } from '../i18n/translations.ts';
 import type {
   AdminAssistantAction,
@@ -50,6 +50,7 @@ import {
   normalizeMacInput,
   saveDeviceMac,
 } from '../utils/deviceId.ts';
+import { adminFetch } from '../utils/adminApi.ts';
 import {
   auth,
   formatCloudErrorMessage,
@@ -87,6 +88,7 @@ interface AdminPanelModalProps {
   appSettings?: AppSettings | null;
   onDataChanged?: (scopes: Array<'admin' | 'catalog' | 'settings'>) => void;
   lang: Lang;
+  inline?: boolean;
 }
 
 interface AiUiMessage extends AdminAssistantChatTurn {
@@ -122,6 +124,7 @@ export function AdminPanelModal({
   appSettings,
   onDataChanged,
   lang,
+  inline = false,
 }: AdminPanelModalProps) {
   const t = TRANSLATIONS[lang];
   const isAdmin = authSession?.role === 'admin';
@@ -186,27 +189,71 @@ export function AdminPanelModal({
   const [aiLoading, setAiLoading] = useState(false);
   const aiEndRef = useRef<HTMLDivElement | null>(null);
 
-  // Live App Settings, Software Profile, Theme & APK installer URLs state
-  const [settingsForm, setSettingsForm] = useState<AppSettings>({
-    trialMinutes: appSettings?.trialMinutes ?? 5,
-    announcementEnabled: Boolean(appSettings?.announcementEnabled),
-    announcementText: appSettings?.announcementText ?? '',
-    maintenanceMode: Boolean(appSettings?.maintenanceMode),
-    bkashNumber: appSettings?.bkashNumber ?? '',
-    supportWhatsapp: appSettings?.supportWhatsapp ?? '',
-    androidApkUrl: appSettings?.androidApkUrl ?? '',
-    androidTvApkUrl: appSettings?.androidTvApkUrl ?? '',
-    windowsExeUrl: appSettings?.windowsExeUrl ?? '',
-    iosAppUrl: appSettings?.iosAppUrl ?? '',
-    brandName: appSettings?.brandName ?? APP_CONFIG.brandName,
-    brandLogoUrl: resolveBrandLogoUrl(appSettings?.brandLogoUrl),
-    tagline: appSettings?.tagline ?? 'বিশ্বব্যাপী লাইভ টিভি নেটওয়ার্ক',
-    themePreset: appSettings?.themePreset ?? 'midnight',
-    bgColorHex: appSettings?.bgColorHex ?? '',
-    accentColorHex: appSettings?.accentColorHex ?? '',
-    fontScale: appSettings?.fontScale ?? 'large',
-    defaultChannelId: appSettings?.defaultChannelId ?? '',
+  const normalizeFormSettings = (raw?: Partial<AppSettings> | null): AppSettings => ({
+    trialEnabled: raw?.trialEnabled !== false,
+    trialMinutes:
+      Number.isFinite(Number(raw?.trialMinutes)) && Number(raw?.trialMinutes) > 0
+        ? Math.min(60, Math.max(1, Math.round(Number(raw!.trialMinutes))))
+        : 5,
+    announcementEnabled: raw?.announcementEnabled !== false && Boolean(raw?.announcementEnabled),
+    announcementText: raw?.announcementText ?? '',
+    noticeBoardEnabled: raw?.noticeBoardEnabled !== false,
+    sportsEnabled: raw?.sportsEnabled !== false,
+    floatingWhatsappEnabled: raw?.floatingWhatsappEnabled !== false,
+    maintenanceMode: Boolean(raw?.maintenanceMode),
+    paymentLabel: raw?.paymentLabel ?? APP_CONFIG.paymentLabel,
+    bkashNumber: raw?.bkashNumber ?? APP_CONFIG.bkashNumber,
+    supportWhatsapp: raw?.supportWhatsapp ?? APP_CONFIG.supportWhatsappDisplay,
+    helplineNumber: raw?.helplineNumber ?? APP_CONFIG.helplineDisplay,
+    supportEmail: raw?.supportEmail ?? APP_CONFIG.supportEmail,
+    price1m:
+      Number.isFinite(Number(raw?.price1m)) && Number(raw?.price1m) > 0
+        ? Math.round(Number(raw!.price1m))
+        : 80,
+    price3m:
+      Number.isFinite(Number(raw?.price3m)) && Number(raw?.price3m) > 0
+        ? Math.round(Number(raw!.price3m))
+        : 200,
+    price6m:
+      Number.isFinite(Number(raw?.price6m)) && Number(raw?.price6m) > 0
+        ? Math.round(Number(raw!.price6m))
+        : 450,
+    price1y:
+      Number.isFinite(Number(raw?.price1y)) && Number(raw?.price1y) > 0
+        ? Math.round(Number(raw!.price1y))
+        : 800,
+    days1m:
+      Number.isFinite(Number(raw?.days1m)) && Number(raw?.days1m) > 0
+        ? Math.round(Number(raw!.days1m))
+        : 30,
+    days3m:
+      Number.isFinite(Number(raw?.days3m)) && Number(raw?.days3m) > 0
+        ? Math.round(Number(raw!.days3m))
+        : 90,
+    days6m:
+      Number.isFinite(Number(raw?.days6m)) && Number(raw?.days6m) > 0
+        ? Math.round(Number(raw!.days6m))
+        : 180,
+    days1y:
+      Number.isFinite(Number(raw?.days1y)) && Number(raw?.days1y) > 0
+        ? Math.round(Number(raw!.days1y))
+        : 365,
+    androidApkUrl: raw?.androidApkUrl ?? '',
+    androidTvApkUrl: raw?.androidTvApkUrl ?? '',
+    windowsExeUrl: raw?.windowsExeUrl ?? '',
+    iosAppUrl: raw?.iosAppUrl ?? '',
+    brandName: raw?.brandName ?? APP_CONFIG.brandName,
+    brandLogoUrl: resolveBrandLogoUrl(raw?.brandLogoUrl),
+    tagline: raw?.tagline ?? 'বিশ্বব্যাপী লাইভ টিভি নেটওয়ার্ক',
+    themePreset: raw?.themePreset ?? 'midnight',
+    bgColorHex: raw?.bgColorHex ?? '',
+    accentColorHex: raw?.accentColorHex ?? '',
+    fontScale: raw?.fontScale ?? 'large',
+    defaultChannelId: raw?.defaultChannelId ?? '',
   });
+
+  // Live App Settings, Software Profile, Theme & APK installer URLs state
+  const [settingsForm, setSettingsForm] = useState<AppSettings>(() => normalizeFormSettings(appSettings));
   const DEFAULT_BRAND_LOGO = APP_CONFIG.defaultLogoUrl;
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsMsg, setSettingsMsg] = useState<string | null>(null);
@@ -220,7 +267,7 @@ export function AdminPanelModal({
 
   useEffect(() => {
     if (appSettings) {
-      setSettingsForm(appSettings);
+      setSettingsForm(normalizeFormSettings(appSettings));
     }
   }, [appSettings]);
 
@@ -773,11 +820,14 @@ export function AdminPanelModal({
 
   if (!open) return null;
 
+  const effectivePlans = getEffectivePlans(settingsForm);
+
   const handlePlanChange = (planId: '1m' | '3m' | '6m' | '1y') => {
     setNewPlanId(planId);
-    const plan = SUBSCRIPTION_PLANS.find((p) => p.id === planId);
+    const plan = effectivePlans.find((p) => p.id === planId);
     if (plan) {
       setNewAmount(String(plan.priceBdt));
+      setNewCustomDays(String(plan.days));
     }
   };
 
@@ -871,7 +921,7 @@ export function AdminPanelModal({
         note: newNote.trim(),
         extendExisting,
       };
-      const res = await fetch('/api/admin/subscribers', {
+      const res = await adminFetch('/api/admin/subscribers', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -916,7 +966,7 @@ export function AdminPanelModal({
     setDeviceMsg(null);
     setDeviceMsgIsError(false);
     try {
-      const res = await fetch('/api/admin/devices', {
+      const res = await adminFetch('/api/admin/devices', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -950,7 +1000,7 @@ export function AdminPanelModal({
 
   const handleToggleDevice = async (id: string, nextActive: boolean) => {
     if (!authSession || authSession.role !== 'admin') return;
-    const res = await fetch(`/api/admin/devices/${encodeURIComponent(id)}`, {
+    const res = await adminFetch(`/api/admin/devices/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
@@ -966,7 +1016,7 @@ export function AdminPanelModal({
 
   const handleDeleteDevice = async (id: string, mac?: string) => {
     if (!authSession || authSession.role !== 'admin') return;
-    const res = await fetch(`/api/admin/devices/${encodeURIComponent(id)}`, {
+    const res = await adminFetch(`/api/admin/devices/${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${authSession.token}` },
     });
@@ -987,7 +1037,7 @@ export function AdminPanelModal({
     payload: { active?: boolean; addDays?: number },
   ) => {
     if (!authSession || authSession.role !== 'admin') return;
-    const res = await fetch(`/api/admin/subscribers/${encodeURIComponent(id)}`, {
+    const res = await adminFetch(`/api/admin/subscribers/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
@@ -1003,7 +1053,7 @@ export function AdminPanelModal({
 
   const handleDeleteSubscriber = async (id: string) => {
     if (!authSession || authSession.role !== 'admin') return;
-    const res = await fetch(`/api/admin/subscribers/${encodeURIComponent(id)}`, {
+    const res = await adminFetch(`/api/admin/subscribers/${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${authSession.token}` },
     });
@@ -1019,7 +1069,7 @@ export function AdminPanelModal({
     if (!authSession || authSession.role !== 'admin' || actingPaymentId) return;
     setActingPaymentId(id);
     try {
-      const res = await fetch(`/api/admin/payments/${encodeURIComponent(id)}/${action}`, {
+      const res = await adminFetch(`/api/admin/payments/${encodeURIComponent(id)}/${action}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${authSession.token}` },
       });
@@ -1144,7 +1194,7 @@ export function AdminPanelModal({
     setSettingsSaving(true);
     setSettingsMsg(null);
     try {
-      const res = await fetch('/api/admin/settings', {
+      const res = await adminFetch('/api/admin/settings', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -1179,7 +1229,7 @@ export function AdminPanelModal({
     setLogoBusy(action);
     setLogoNotice(null);
     try {
-      const res = await fetch('/api/admin/settings', {
+      const res = await adminFetch('/api/admin/settings', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -1368,9 +1418,13 @@ export function AdminPanelModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#09061B]/85 overflow-y-auto"
-      role="dialog"
-      aria-modal="true"
+      className={
+        inline
+          ? 'w-full flex flex-col items-center justify-center'
+          : 'fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#09061B]/85 overflow-y-auto'
+      }
+      role={inline ? 'region' : 'dialog'}
+      aria-modal={inline ? undefined : 'true'}
       aria-labelledby="admin-modal-title"
     >
       {!isAdmin ? (
@@ -1492,7 +1546,13 @@ export function AdminPanelModal({
           </div>
         </div>
       ) : (
-        <div className="w-full max-w-5xl max-h-[92vh] sm:max-h-[90vh] p-[2px] rounded-2xl bg-gradient-to-r from-cyan-400 via-fuchsia-500 to-amber-400 shadow-[0_0_45px_rgba(168,85,247,0.42)] flex flex-col">
+        <div
+          className={
+            inline
+              ? 'w-full max-w-6xl min-h-[calc(100vh-88px)] p-[1.5px] rounded-2xl bg-gradient-to-r from-cyan-400 via-fuchsia-500 to-amber-400 shadow-[0_0_45px_rgba(168,85,247,0.35)] flex flex-col'
+              : 'w-full max-w-5xl max-h-[92vh] sm:max-h-[90vh] p-[2px] rounded-2xl bg-gradient-to-r from-cyan-400 via-fuchsia-500 to-amber-400 shadow-[0_0_45px_rgba(168,85,247,0.42)] flex flex-col'
+          }
+        >
           <div className="w-full flex-1 min-h-0 flex flex-col bg-gradient-to-br from-[#1A1347] via-[#1B2259] to-[#26114D] rounded-[14px] overflow-hidden">
             {/* Luminous Glass Header */}
             <div className="px-3.5 sm:px-5 py-3 border-b border-white/15 flex items-center justify-between gap-2 shrink-0 bg-[#120D35]/95">
@@ -1527,6 +1587,23 @@ export function AdminPanelModal({
               </div>
 
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                {!inline && (
+                  <a
+                    href="/admin"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onClose();
+                      window.dispatchEvent(new CustomEvent('ssf:navigate', { detail: '/admin' }));
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 rounded-xl bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-300/45 text-cyan-100 text-xs font-bold transition-colors whitespace-nowrap"
+                    title={lang === 'bn' ? 'আলাদা এডমিন সফটওয়্যার খুলুন' : 'Open Separate Admin App'}
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden sm:inline">
+                      {lang === 'bn' ? 'এডমিন অ্যাপ' : 'Admin App'}
+                    </span>
+                  </a>
+                )}
                 <button
                   type="button"
                   onClick={onClose}
@@ -1540,7 +1617,7 @@ export function AdminPanelModal({
                   type="button"
                   onClick={() => {
                     onLogout();
-                    onClose();
+                    if (!inline) onClose();
                   }}
                   className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-semibold text-white transition-colors whitespace-nowrap"
                   title={t.logout}
@@ -1549,14 +1626,16 @@ export function AdminPanelModal({
                   <LogOut className="w-3.5 h-3.5 shrink-0 text-pink-300" />
                   <span className="hidden sm:inline">{t.logout}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="w-9 h-9 rounded-xl flex items-center justify-center text-indigo-100 hover:text-white hover:bg-white/15 shrink-0 transition-colors"
-                  aria-label={t.close}
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                {!inline && (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="w-9 h-9 rounded-xl flex items-center justify-center text-indigo-100 hover:text-white hover:bg-white/15 shrink-0 transition-colors"
+                    aria-label={t.close}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </div>
 
@@ -2259,7 +2338,7 @@ export function AdminPanelModal({
                           onChange={(e) => handlePlanChange(e.target.value as '1m' | '3m' | '6m' | '1y')}
                           className="w-full min-h-[40px] bg-[#0E0B2D] border border-cyan-400/35 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-300 focus:ring-2 focus:ring-cyan-400/25"
                         >
-                          {SUBSCRIPTION_PLANS.map((p) => (
+                          {effectivePlans.map((p) => (
                             <option key={p.id} value={p.id} className="bg-[#14103B] text-white">
                               {lang === 'bn' ? `${p.labelBn} (${p.priceBdt} টাকা)` : `${p.labelEn} (${p.priceBdt} BDT)`}
                             </option>
@@ -3020,12 +3099,243 @@ export function AdminPanelModal({
                 </form>
               )}
 
-              {/* PANEL: APP SETTINGS & DOWNLOAD LINKS */}
+              {/* PANEL: APP SETTINGS, SUBSCRIPTION PRICES, CONTACTS & DOWNLOAD LINKS */}
               {activeTab === 'settings' && (
                 <form
                   onSubmit={(e) => void handleSaveSettings(e)}
                   className="space-y-4 min-w-0"
                 >
+                  {/* 1. DYNAMIC SUBSCRIPTION PRICES & DURATIONS */}
+                  <section className="rounded-2xl bg-[#14103B]/90 border border-amber-400/40 p-4 sm:p-5 shadow-[0_10px_28px_-10px_rgba(245,158,11,0.3)] space-y-4 min-w-0">
+                    <div className="flex flex-wrap items-start justify-between gap-3 min-w-0">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 via-orange-500 to-pink-500 flex items-center justify-center text-slate-950 shrink-0 mt-0.5 shadow-md">
+                          <CreditCard className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="text-sm sm:text-base font-bold text-white">
+                            {lang === 'bn'
+                              ? 'সাবস্ক্রিপশন প্যাকেজের টাকা ও মেয়াদ পরিবর্তন'
+                              : 'Subscription Plan Prices & Durations'}
+                          </h3>
+                          <p className="text-xs text-indigo-100/80 mt-0.5">
+                            {lang === 'bn'
+                              ? 'এখান থেকে যেকোনো প্যাকেজের দাম বাড়াতে বা কমাতে এবং দিনের সংখ্যা বদলাতে পারবেন। সেভ করলেই অ্যাপ ও পেমেন্ট সিস্টেমে সাথে সাথে আপডেট হবে।'
+                              : 'Increase or decrease any plan price and adjust validity days. Saving updates the app and server-side checkout immediately.'}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSettingsForm((prev) => ({
+                            ...prev,
+                            price1m: 80,
+                            price3m: 200,
+                            price6m: 450,
+                            price1y: 800,
+                            days1m: 30,
+                            days3m: 90,
+                            days6m: 180,
+                            days1y: 365,
+                          }))
+                        }
+                        className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-semibold text-amber-200 whitespace-nowrap shrink-0"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>{lang === 'bn' ? 'ডিফল্ট দাম' : 'Reset Defaults'}</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      {(
+                        [
+                          {
+                            id: '1m',
+                            titleBn: '১ মাস প্যাকেজ',
+                            titleEn: '1 Month Plan',
+                            priceKey: 'price1m',
+                            daysKey: 'days1m',
+                            border: 'border-sky-400/40',
+                            accent: 'text-sky-200',
+                          },
+                          {
+                            id: '3m',
+                            titleBn: '৩ মাস প্যাকেজ',
+                            titleEn: '3 Months Plan',
+                            priceKey: 'price3m',
+                            daysKey: 'days3m',
+                            border: 'border-amber-400/45',
+                            accent: 'text-amber-200',
+                          },
+                          {
+                            id: '6m',
+                            titleBn: '৬ মাস প্যাকেজ',
+                            titleEn: '6 Months Plan',
+                            priceKey: 'price6m',
+                            daysKey: 'days6m',
+                            border: 'border-fuchsia-400/40',
+                            accent: 'text-fuchsia-200',
+                          },
+                          {
+                            id: '1y',
+                            titleBn: '১ বছর প্যাকেজ',
+                            titleEn: '1 Year Plan',
+                            priceKey: 'price1y',
+                            daysKey: 'days1y',
+                            border: 'border-emerald-400/45',
+                            accent: 'text-emerald-200',
+                          },
+                        ] as const
+                      ).map((plan) => (
+                        <div
+                          key={plan.id}
+                          className={`rounded-xl bg-[#0E0B2D] border ${plan.border} p-3 space-y-2.5 min-w-0`}
+                        >
+                          <p className={`text-xs font-extrabold ${plan.accent}`}>
+                            {lang === 'bn' ? plan.titleBn : plan.titleEn}
+                          </p>
+                          <div className="min-w-0">
+                            <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                              {lang === 'bn' ? 'দাম (টাকা / ৳)' : 'Price (BDT / ৳)'}
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={100000}
+                              value={settingsForm[plan.priceKey]}
+                              onChange={(e) =>
+                                setSettingsForm((prev) => ({
+                                  ...prev,
+                                  [plan.priceKey]: Math.max(1, Math.min(100000, Number(e.target.value) || 1)),
+                                }))
+                              }
+                              className="w-full min-h-[40px] bg-[#14103B] border border-amber-400/40 rounded-lg px-3 py-1.5 text-sm font-mono font-bold text-amber-200 focus:outline-none focus:border-amber-300 focus:ring-2 focus:ring-amber-400/25"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                              {lang === 'bn' ? 'মেয়াদ (দিন)' : 'Duration (Days)'}
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={3650}
+                              value={settingsForm[plan.daysKey]}
+                              onChange={(e) =>
+                                setSettingsForm((prev) => ({
+                                  ...prev,
+                                  [plan.daysKey]: Math.max(1, Math.min(3650, Number(e.target.value) || 1)),
+                                }))
+                              }
+                              className="w-full min-h-[38px] bg-[#14103B] border border-white/20 rounded-lg px-3 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-cyan-300 focus:ring-2 focus:ring-cyan-400/20"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+
+                  {/* 2. PAYMENT & CONTACT NUMBERS */}
+                  <section className="rounded-2xl bg-[#14103B]/90 border border-pink-400/35 p-4 sm:p-5 shadow-[0_10px_28px_-10px_rgba(236,72,153,0.28)] space-y-4 min-w-0">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-pink-500 via-rose-500 to-orange-500 flex items-center justify-center text-white shrink-0 mt-0.5 shadow-md">
+                        <Send className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="text-sm sm:text-base font-bold text-white">
+                          {lang === 'bn'
+                            ? 'পেমেন্ট ও যোগাযোগের নাম্বার'
+                            : 'Payment & Contact Details'}
+                        </h3>
+                        <p className="text-xs text-indigo-100/80 mt-0.5">
+                          {lang === 'bn'
+                            ? 'নোটিশ বোর্ড, সাবস্ক্রিপশন পেজ ও সাপোর্ট সেকশনের সব নাম্বার ও ইমেইল এখান থেকেই বদলান।'
+                            : 'Control the payment label, number, WhatsApp, helpline, and support email shown across the entire app.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="sm:col-span-2 min-w-0">
+                        <label className="block text-xs font-semibold text-pink-200 mb-1">
+                          {lang === 'bn' ? 'পেমেন্ট পদ্ধতির নাম (লেবেল)' : 'Payment Method Label'}
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={60}
+                          value={settingsForm.paymentLabel}
+                          onChange={(e) =>
+                            setSettingsForm((prev) => ({ ...prev, paymentLabel: e.target.value }))
+                          }
+                          placeholder="bKash / Standard Chartered"
+                          className="w-full min-h-[42px] bg-[#0E0B2D] border border-pink-400/35 rounded-xl px-3 py-2 text-sm text-white placeholder:text-indigo-200/45 focus:outline-none focus:border-pink-300 focus:ring-2 focus:ring-pink-400/25"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <label className="block text-xs font-semibold text-pink-200 mb-1">
+                          {lang === 'bn' ? 'পেমেন্ট নাম্বার (bKash / Bank)' : 'Payment Number'}
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={22}
+                          value={settingsForm.bkashNumber}
+                          onChange={(e) =>
+                            setSettingsForm((prev) => ({ ...prev, bkashNumber: e.target.value }))
+                          }
+                          placeholder="+88018-42630091"
+                          className="w-full min-h-[42px] bg-[#0E0B2D] border border-pink-400/35 rounded-xl px-3 py-2 text-sm font-mono text-white placeholder:text-indigo-200/45 focus:outline-none focus:border-pink-300 focus:ring-2 focus:ring-pink-400/25"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <label className="block text-xs font-semibold text-emerald-200 mb-1">
+                          {lang === 'bn' ? 'WhatsApp সাপোর্ট নাম্বার' : 'WhatsApp Support Number'}
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={22}
+                          value={settingsForm.supportWhatsapp}
+                          onChange={(e) =>
+                            setSettingsForm((prev) => ({ ...prev, supportWhatsapp: e.target.value }))
+                          }
+                          placeholder="+8801842630091"
+                          className="w-full min-h-[42px] bg-[#0E0B2D] border border-emerald-400/35 rounded-xl px-3 py-2 text-sm font-mono text-white placeholder:text-indigo-200/45 focus:outline-none focus:border-emerald-300 focus:ring-2 focus:ring-emerald-400/25"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <label className="block text-xs font-semibold text-sky-200 mb-1">
+                          {lang === 'bn' ? 'হেল্পলাইন নাম্বার (যেকোনো সময় কল)' : 'Helpline Number (24/7)'}
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={22}
+                          value={settingsForm.helplineNumber}
+                          onChange={(e) =>
+                            setSettingsForm((prev) => ({ ...prev, helplineNumber: e.target.value }))
+                          }
+                          placeholder="+8809611290610"
+                          className="w-full min-h-[42px] bg-[#0E0B2D] border border-sky-400/35 rounded-xl px-3 py-2 text-sm font-mono text-white placeholder:text-indigo-200/45 focus:outline-none focus:border-sky-300 focus:ring-2 focus:ring-sky-400/25"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <label className="block text-xs font-semibold text-sky-200 mb-1">
+                          {lang === 'bn' ? 'সাপোর্ট ইমেইল' : 'Support Email'}
+                        </label>
+                        <input
+                          type="email"
+                          maxLength={120}
+                          value={settingsForm.supportEmail}
+                          onChange={(e) =>
+                            setSettingsForm((prev) => ({ ...prev, supportEmail: e.target.value }))
+                          }
+                          placeholder="Fahim53500@gmail.com"
+                          className="w-full min-h-[42px] bg-[#0E0B2D] border border-sky-400/35 rounded-xl px-3 py-2 text-sm text-white placeholder:text-indigo-200/45 focus:outline-none focus:border-sky-300 focus:ring-2 focus:ring-sky-400/25"
+                        />
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* 3. SOFTWARE FEATURE TOGGLES & DOWNLOAD LINKS */}
                   <section className="rounded-2xl bg-[#14103B]/90 border border-lime-400/35 p-4 sm:p-5 shadow-[0_10px_28px_-10px_rgba(132,204,22,0.3)] space-y-4 min-w-0">
                     <div className="flex items-start gap-3 min-w-0">
                       <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-lime-500 via-emerald-500 to-teal-600 flex items-center justify-center text-white shrink-0 mt-0.5 shadow-md">
@@ -3033,14 +3343,100 @@ export function AdminPanelModal({
                       </div>
                       <div className="min-w-0">
                         <h3 className="text-sm sm:text-base font-bold text-white">
-                          {lang === 'bn' ? 'অ্যাপ সেটিংস ও ডাউনলোড লিংক' : 'App Settings & Download Links'}
+                          {lang === 'bn'
+                            ? 'সফটওয়্যার ফাংশন কন্ট্রোল ও ডাউনলোড লিংক'
+                            : 'Feature Controls & Download Links'}
                         </h3>
                         <p className="text-xs text-indigo-100/80 mt-0.5">
                           {lang === 'bn'
-                            ? 'ট্রায়াল সময়, নোটিশ ব্যানার ও আসল APK/EXE লিংক সেট করুন।'
-                            : 'Configure trial minutes, notice banner, and native APK/EXE URLs.'}
+                            ? 'ট্রায়াল, নোটিশ টিকার, নিচের নোটিশ বোর্ড, স্পোর্টস সূচি, ভাসমান WhatsApp বাটন, মেইনটেনেন্স ও APK লিংক চালু/বন্ধ করুন।'
+                            : 'Turn app features ON/OFF and manage announcement text plus native APK/EXE URLs.'}
                         </p>
                       </div>
+                    </div>
+
+                    {/* All Feature ON/OFF Toggles */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                      {(
+                        [
+                          {
+                            key: 'trialEnabled',
+                            labelBn: 'ট্রায়াল সুবিধা চালু',
+                            labelEn: 'Enable Trial Mode',
+                            descBn: 'বন্ধ করলে শুধু সাবস্ক্রাইবাররা দেখতে পারবে',
+                            descEn: 'Hide trial button & block trial starts',
+                            tone: 'text-amber-200 border-amber-400/35',
+                            accent: 'accent-amber-400',
+                          },
+                          {
+                            key: 'announcementEnabled',
+                            labelBn: 'উপরের স্ক্রলিং নোটিশ বার',
+                            labelEn: 'Top Notice Ticker',
+                            descBn: 'ভিডিও প্লেয়ারের নিচের চলমান নোটিশ',
+                            descEn: 'Scrolling ticker under video player',
+                            tone: 'text-pink-200 border-pink-400/35',
+                            accent: 'accent-pink-400',
+                          },
+                          {
+                            key: 'noticeBoardEnabled',
+                            labelBn: 'নিচের নোটিশ বোর্ড',
+                            labelEn: 'Bottom Notice Board',
+                            descBn: 'পেজের নিচের ইংরেজি নোটিশ কার্ড',
+                            descEn: 'English subscription notice card',
+                            tone: 'text-emerald-200 border-emerald-400/35',
+                            accent: 'accent-emerald-400',
+                          },
+                          {
+                            key: 'sportsEnabled',
+                            labelBn: 'খেলার সূচি ও স্পোর্টস হাব',
+                            labelEn: 'Live Sports Fixtures',
+                            descBn: 'লাইভ ম্যাচ সূচি বাটন ও প্যানেল',
+                            descEn: 'Show match fixtures button & panel',
+                            tone: 'text-cyan-200 border-cyan-400/35',
+                            accent: 'accent-cyan-400',
+                          },
+                          {
+                            key: 'floatingWhatsappEnabled',
+                            labelBn: 'ভাসমান WhatsApp বাটন',
+                            labelEn: 'Floating WhatsApp Button',
+                            descBn: 'স্ক্রিনের নিচের ডানদিকের বাটন',
+                            descEn: 'Corner WhatsApp support button',
+                            tone: 'text-green-200 border-green-400/35',
+                            accent: 'accent-green-400',
+                          },
+                          {
+                            key: 'maintenanceMode',
+                            labelBn: 'মেইনটেনেন্স সতর্কতা মোড',
+                            labelEn: 'Maintenance Banner',
+                            descBn: 'চালু করলে লাল মেইনটেনেন্স নোটিশ দেখাবে',
+                            descEn: 'Display maintenance alert banner',
+                            tone: 'text-rose-200 border-rose-400/40',
+                            accent: 'accent-rose-500',
+                          },
+                        ] as const
+                      ).map((toggle) => (
+                        <label
+                          key={toggle.key}
+                          className={`flex items-start gap-2.5 rounded-xl bg-[#0E0B2D] border ${toggle.tone} p-3 cursor-pointer hover:bg-white/[0.06] transition-colors`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={Boolean(settingsForm[toggle.key])}
+                            onChange={(e) =>
+                              setSettingsForm((prev) => ({ ...prev, [toggle.key]: e.target.checked }))
+                            }
+                            className={`${toggle.accent} w-4 h-4 mt-0.5 shrink-0`}
+                          />
+                          <div className="min-w-0">
+                            <span className="block text-xs font-bold leading-snug">
+                              {lang === 'bn' ? toggle.labelBn : toggle.labelEn}
+                            </span>
+                            <span className="block text-[11px] text-indigo-200/75 mt-0.5 leading-snug">
+                              {lang === 'bn' ? toggle.descBn : toggle.descEn}
+                            </span>
+                          </div>
+                        </label>
+                      ))}
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -3054,38 +3450,17 @@ export function AdminPanelModal({
                           max={60}
                           value={settingsForm.trialMinutes}
                           onChange={(e) =>
-                            setSettingsForm((prev) => ({ ...prev, trialMinutes: Number(e.target.value) || 5 }))
+                            setSettingsForm((prev) => ({
+                              ...prev,
+                              trialMinutes: Math.max(1, Math.min(60, Number(e.target.value) || 5)),
+                            }))
                           }
                           className="w-full min-h-[42px] bg-[#0E0B2D] border border-emerald-400/35 rounded-xl px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-cyan-300 focus:ring-2 focus:ring-emerald-400/25"
                         />
                       </div>
-                      <div className="flex flex-wrap items-center gap-4 sm:pt-5">
-                        <label className="inline-flex items-center gap-2 text-xs font-bold text-emerald-200 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={settingsForm.announcementEnabled}
-                            onChange={(e) =>
-                              setSettingsForm((prev) => ({ ...prev, announcementEnabled: e.target.checked }))
-                            }
-                            className="accent-emerald-400 w-4 h-4"
-                          />
-                          <span>{lang === 'bn' ? 'নোটিশ চালু' : 'Show Notice'}</span>
-                        </label>
-                        <label className="inline-flex items-center gap-2 text-xs font-bold text-rose-300 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={settingsForm.maintenanceMode}
-                            onChange={(e) =>
-                              setSettingsForm((prev) => ({ ...prev, maintenanceMode: e.target.checked }))
-                            }
-                            className="accent-rose-500 w-4 h-4"
-                          />
-                          <span>{lang === 'bn' ? 'মেইনটেনেন্স' : 'Maintenance'}</span>
-                        </label>
-                      </div>
-                      <div className="sm:col-span-2 min-w-0">
+                      <div className="min-w-0">
                         <label className="block text-xs font-semibold text-lime-200 mb-1">
-                          {lang === 'bn' ? 'হোম পেজ নোটিশ বার্তা' : 'Announcement Banner Text'}
+                          {lang === 'bn' ? 'অতিরিক্ত কাস্টম নোটিশ বার্তা' : 'Custom Announcement Text'}
                         </label>
                         <input
                           type="text"
@@ -3172,8 +3547,8 @@ export function AdminPanelModal({
                       ) : (
                         <span className="text-xs text-indigo-200/75">
                           {lang === 'bn'
-                            ? 'পরিবর্তনগুলো সংরক্ষণ করতে সেভ বাটনে চাপ দিন।'
-                            : 'Click Save Settings to apply all changes.'}
+                            ? 'উপরের সব দাম, নাম্বার ও ফাংশন পরিবর্তন সংরক্ষণ করতে সেভ বাটনে চাপ দিন।'
+                            : 'Click Save All Settings to apply prices, contacts, and toggles live.'}
                         </span>
                       )}
                       <button
@@ -3188,8 +3563,8 @@ export function AdminPanelModal({
                               ? 'সেভ হচ্ছে...'
                               : 'Saving...'
                             : lang === 'bn'
-                              ? 'সেটিংস সেভ করুন'
-                              : 'Save Settings'}
+                              ? 'সব সেটিংস সেভ করুন'
+                              : 'Save All Settings'}
                         </span>
                       </button>
                     </div>

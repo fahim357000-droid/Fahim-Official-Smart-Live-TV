@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: fahim-tv-admin-controller
+    runtime: static
+    buildCommand: npm install --include=dev && npm run build:admin
+    staticPublishPath: ./dist-admin
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE_URL
+        value: https://fahim-official-smart-live-tv-4uz8.onrender.com

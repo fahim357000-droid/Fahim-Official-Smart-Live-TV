@@ -18,3 +18,5 @@ services:
         sync: false
       - key: APP_URL
         sync: false
+      - key: ADMIN_ALLOWED_ORIGINS
+        sync: false

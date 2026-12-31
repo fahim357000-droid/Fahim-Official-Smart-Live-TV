@@ -1,29 +1,51 @@
 import { memo } from 'react';
-import { Mail, MessageCircle, Shield } from 'lucide-react';
+import { Mail, MessageCircle, Phone } from 'lucide-react';
 import {
   APP_CONFIG,
-  SUBSCRIPTION_PLANS,
   buildSupportMailtoUrl,
   buildWhatsappUrl,
+  getEffectivePlans,
 } from '../config/appConfig.ts';
 import { TRANSLATIONS, type Lang } from '../i18n/translations.ts';
+import type { AppSettings } from '../types/tv.ts';
 
 interface SupportSectionProps {
   lang: Lang;
+  appSettings?: AppSettings | null;
   onOpenPlans: () => void;
-  onOpenAdmin: () => void;
 }
 
-export const SupportSection = memo(function SupportSection({ lang, onOpenPlans, onOpenAdmin }: SupportSectionProps) {
+export const SupportSection = memo(function SupportSection({
+  lang,
+  appSettings = null,
+  onOpenPlans,
+}: SupportSectionProps) {
   const t = TRANSLATIONS[lang];
+  const plans = getEffectivePlans(appSettings);
+  const paymentLabel =
+    (appSettings?.paymentLabel || APP_CONFIG.paymentLabel).trim() || APP_CONFIG.paymentLabel;
+  const whatsappDisplay =
+    (appSettings?.supportWhatsapp || APP_CONFIG.supportWhatsappDisplay).trim() ||
+    APP_CONFIG.supportWhatsappDisplay;
+  const bkashDisplay =
+    (appSettings?.bkashNumber || whatsappDisplay).trim() || whatsappDisplay;
+  const helplineDisplay =
+    (appSettings?.helplineNumber || APP_CONFIG.helplineDisplay).trim() ||
+    APP_CONFIG.helplineDisplay;
+  const helplineDigits = helplineDisplay.replace(/[^\d+]/g, '') || APP_CONFIG.helplineDisplay;
+  const supportEmail =
+    (appSettings?.supportEmail || APP_CONFIG.supportEmail).trim() || APP_CONFIG.supportEmail;
+
   const waHref = buildWhatsappUrl(
     lang === 'bn'
       ? 'আসসালামু আলাইকুম, 𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥 সম্পর্কে সাহায্য প্রয়োজন।'
       : 'Hello, I need support for 𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥.',
+    whatsappDisplay,
   );
   const mailHref = buildSupportMailtoUrl(
     '𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥 Support',
     'Hello Admin,\n\nI need assistance with 𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥.\n',
+    supportEmail,
   );
 
   return (
@@ -38,13 +60,13 @@ export const SupportSection = memo(function SupportSection({ lang, onOpenPlans, 
             {t.plansTitle}
           </h2>
           <p className="text-sm text-slate-200 mt-1.5 leading-relaxed">
-            {t.bkashLabel}:{' '}
+            {paymentLabel}:{' '}
             <span className="font-mono tabular-nums text-amber-300 font-semibold">
-              {APP_CONFIG.bkashNumber}
+              {bkashDisplay}
             </span>
           </p>
           <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            {SUBSCRIPTION_PLANS.map((plan, idx) => {
+            {plans.map((plan, idx) => {
               const cardGrads = [
                 'from-sky-500/20 to-indigo-500/15 border-sky-400/35 hover:border-sky-300',
                 'from-amber-500/20 to-orange-500/15 border-amber-400/35 hover:border-amber-300',
@@ -77,14 +99,6 @@ export const SupportSection = memo(function SupportSection({ lang, onOpenPlans, 
           >
             {t.viewPlans}
           </button>
-          <button
-            type="button"
-            onClick={onOpenAdmin}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-sm font-semibold text-white transition-colors whitespace-nowrap"
-          >
-            <Shield className="w-4 h-4 text-amber-300" />
-            {t.adminPanelBtn}
-          </button>
         </div>
       </div>
 
@@ -96,8 +110,8 @@ export const SupportSection = memo(function SupportSection({ lang, onOpenPlans, 
           </h2>
           <p className="text-sm text-slate-200 mt-1.5 leading-relaxed">
             {lang === 'bn'
-              ? 'সাবস্ক্রিপশন চালু, নবায়ন অথবা যেকোনো টেকনিক্যাল সমস্যায় সরাসরি নিচের হোয়াটসঅ্যাপ বা ইমেইলে যোগাযোগ করুন।'
-              : 'For activation, renewal, or any playback issues, contact us directly via WhatsApp or email.'}
+              ? 'সাবস্ক্রিপশন চালু, নবায়ন অথবা যেকোনো টেকনিক্যাল সমস্যায় যেকোনো সময় নিচের হেল্পলাইন, হোয়াটসঅ্যাপ বা ইমেইলে যোগাযোগ করুন।'
+              : 'For activation, renewal, or any playback issues, contact our helpline, WhatsApp, or email anytime.'}
           </p>
         </div>
 
@@ -114,7 +128,7 @@ export const SupportSection = memo(function SupportSection({ lang, onOpenPlans, 
             <div className="min-w-0">
               <p className="text-xs text-emerald-200">{t.supportWhatsapp}</p>
               <p className="text-sm font-mono font-semibold tabular-nums text-white truncate mt-0.5">
-                {APP_CONFIG.supportWhatsappDisplay}
+                {whatsappDisplay}
               </p>
             </div>
           </a>
@@ -129,9 +143,31 @@ export const SupportSection = memo(function SupportSection({ lang, onOpenPlans, 
             <div className="min-w-0">
               <p className="text-xs text-sky-200">{t.supportEmail}</p>
               <p className="text-sm font-medium text-white truncate mt-0.5">
-                {APP_CONFIG.supportEmail}
+                {supportEmail}
               </p>
             </div>
+          </a>
+
+          <a
+            href={`tel:${helplineDigits}`}
+            className="sm:col-span-2 flex items-center justify-between gap-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 p-4 transition-colors"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-amber-400/20 flex items-center justify-center text-amber-300 shrink-0">
+                <Phone className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs text-amber-200">
+                  {lang === 'bn' ? 'হেল্পলাইন (যেকোনো সময় যোগাযোগ করুন)' : 'Helpline (Contact Anytime)'}
+                </p>
+                <p className="text-sm sm:text-base font-mono font-bold tabular-nums text-white truncate mt-0.5">
+                  {helplineDisplay}
+                </p>
+              </div>
+            </div>
+            <span className="px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-extrabold whitespace-nowrap shrink-0">
+              {lang === 'bn' ? 'কল করুন' : 'Call Now'}
+            </span>
           </a>
         </div>
       </div>

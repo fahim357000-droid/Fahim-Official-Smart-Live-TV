@@ -414,35 +414,6 @@ export const VERIFIED_PRIORITY_CHANNELS: TvChannel[] = [
     ],
   },
   {
-    id: 'TheJungleBook.in',
-    name: 'The Jungle Book HD',
-    country: 'IN',
-    countryName: 'India',
-    countryFlag: '🇮🇳',
-    categories: ['kids', 'animation'],
-    logo: '/assets/channel-logos/junglebook.svg',
-    isFeatured: true,
-    streams: [
-      {
-        url: 'https://cc-4bhi5osabejc9.akamaized.net/v1/master/3722c60a815c199d9c0ef36c5b73da68a62b09d1/cc-4bhi5osabejc9/junglebook.m3u8',
-        quality: '1080p',
-      },
-    ],
-  },
-  {
-    id: 'DisneyChannelKids.us',
-    name: 'Disney Channel Kids',
-    country: 'US',
-    countryName: 'United States',
-    countryFlag: '🇺🇸',
-    categories: ['kids', 'animation'],
-    logo: '/assets/channel-logos/disneykids.svg',
-    isFeatured: true,
-    streams: [
-      { url: 'https://tvsen5.aynaott.com/disney/index.m3u8', quality: '720p' },
-    ],
-  },
-  {
     id: 'UniqueTV.in',
     name: 'Unique TV Kids',
     country: 'IN',

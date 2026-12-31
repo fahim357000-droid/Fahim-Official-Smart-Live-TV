@@ -35,9 +35,9 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { APP_CONFIG, resolveBrandLogoUrl } from '../config/appConfig.ts';
+import { APP_CONFIG, getEffectivePlans, resolveBrandLogoUrl, toBengaliDigits } from '../config/appConfig.ts';
 import { TRANSLATIONS, type Lang } from '../i18n/translations.ts';
-import type { AuthSession, QualityPreset, StreamFeed, TvChannel } from '../types/tv.ts';
+import type { AuthSession, QualityPreset, StreamFeed, SubscriptionPlan, TvChannel } from '../types/tv.ts';
 import { ChannelLogo } from './ChannelLogo.tsx';
 
 interface VideoPlayerProps {
@@ -62,6 +62,8 @@ interface VideoPlayerProps {
   trialExpired?: boolean;
   trialRemainingSec?: number;
   trialTotalMinutes?: number;
+  trialEnabled?: boolean;
+  plans?: SubscriptionPlan[];
   brandName?: string;
   brandLogoUrl?: string;
   embeddedInFrame?: boolean;
@@ -242,6 +244,8 @@ export function VideoPlayer({
   trialExpired = false,
   trialRemainingSec: _trialRemainingSec = 0,
   trialTotalMinutes = 5,
+  trialEnabled = true,
+  plans,
   brandName = '𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥',
   brandLogoUrl = APP_CONFIG.defaultLogoUrl,
   embeddedInFrame = false,
@@ -849,15 +853,15 @@ export function VideoPlayer({
             highBufferWatchdogPeriod: 3,
             nudgeMaxRetry: 8,
             nudgeOffset: 0.25,
-            manifestLoadingTimeOut: 9000,
-            manifestLoadingMaxRetry: 2,
-            manifestLoadingRetryDelay: 400,
-            levelLoadingTimeOut: 9000,
-            levelLoadingMaxRetry: 2,
-            levelLoadingRetryDelay: 400,
-            fragLoadingTimeOut: 15000,
-            fragLoadingMaxRetry: 3,
-            fragLoadingRetryDelay: 500,
+            manifestLoadingTimeOut: 5500,
+            manifestLoadingMaxRetry: 1,
+            manifestLoadingRetryDelay: 250,
+            levelLoadingTimeOut: 5500,
+            levelLoadingMaxRetry: 1,
+            levelLoadingRetryDelay: 250,
+            fragLoadingTimeOut: 9000,
+            fragLoadingMaxRetry: 2,
+            fragLoadingRetryDelay: 350,
             xhrSetup: (xhr, url) => {
               if (url.includes('/api/stream-proxy') && authToken) {
                 xhr.setRequestHeader('Authorization', `Bearer ${authToken}`);
@@ -872,7 +876,7 @@ export function VideoPlayer({
           hls.on(HlsClass.Events.MANIFEST_PARSED, (_event, data) => {
             if (destroyed) return;
             lastProgressAtRef.current = Date.now();
-            armStartupWatchdog(14000);
+            armStartupWatchdog(9000);
             const levels: QualityOption[] = data.levels
               .map((lvl, idx) => ({
                 index: idx,
@@ -1094,6 +1098,17 @@ export function VideoPlayer({
   }, [videoFitMode]);
 
   const effectiveFullscreen = isFullscreen || pseudoFullscreen;
+
+  useEffect(() => {
+    if (effectiveFullscreen || tvMode) {
+      document.documentElement.dataset.playerFullscreen = 'true';
+    } else {
+      delete document.documentElement.dataset.playerFullscreen;
+    }
+    return () => {
+      delete document.documentElement.dataset.playerFullscreen;
+    };
+  }, [effectiveFullscreen, tvMode]);
 
   const togglePlayPause = () => {
     const video = videoRef.current;
@@ -1361,13 +1376,12 @@ export function VideoPlayer({
         return;
       }
 
-      // Channel Up / Next (supports Smart TV remotes, D-pad & keyboard)
+      // Channel Up / Next (supports Smart TV remotes; ArrowUp/Down zap only in fullscreen/TV mode so D-pad can browse the grid freely!)
       if (
         key === 'ChannelUp' ||
         key === 'PageUp' ||
         key === 'MediaTrackNext' ||
-        key === 'ArrowUp' ||
-        ((effectiveFullscreen || tvMode) && key === 'ArrowRight')
+        ((effectiveFullscreen || tvMode) && (key === 'ArrowUp' || key === 'ArrowRight'))
       ) {
         if (hasNext) {
           e.preventDefault();
@@ -1383,8 +1397,7 @@ export function VideoPlayer({
         key === 'ChannelDown' ||
         key === 'PageDown' ||
         key === 'MediaTrackPrevious' ||
-        key === 'ArrowDown' ||
-        ((effectiveFullscreen || tvMode) && key === 'ArrowLeft')
+        ((effectiveFullscreen || tvMode) && (key === 'ArrowDown' || key === 'ArrowLeft'))
       ) {
         if (hasPrev) {
           e.preventDefault();
@@ -1634,33 +1647,46 @@ export function VideoPlayer({
               )}
 
               <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
-                <button
-                  type="button"
-                  onClick={onStartTrial}
-                  disabled={startingTrial}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-5 sm:py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-60 disabled:cursor-not-allowed text-slate-950 text-[11px] sm:text-sm font-semibold transition-colors whitespace-nowrap"
-                >
-                  <Play className="w-3 h-3 sm:w-4 sm:h-4 fill-current" />
-                  {startingTrial ? t.startingTrial : t.startFreeTrial}
-                </button>
+                {trialEnabled && (
+                  <button
+                    type="button"
+                    onClick={onStartTrial}
+                    disabled={startingTrial}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-5 sm:py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-60 disabled:cursor-not-allowed text-slate-950 text-[11px] sm:text-sm font-semibold transition-colors whitespace-nowrap"
+                  >
+                    <Play className="w-3 h-3 sm:w-4 sm:h-4 fill-current" />
+                    {startingTrial ? t.startingTrial : t.startFreeTrial}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onOpenSubscribe('plans')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-5 sm:py-2.5 rounded-lg bg-[#1A1F2B] hover:bg-[#232A3A] border border-white/15 text-slate-100 text-[11px] sm:text-sm font-medium transition-colors whitespace-nowrap"
+                  className={
+                    trialEnabled
+                      ? 'inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-5 sm:py-2.5 rounded-lg bg-[#1A1F2B] hover:bg-[#232A3A] border border-white/15 text-slate-100 text-[11px] sm:text-sm font-medium transition-colors whitespace-nowrap'
+                      : 'inline-flex items-center gap-1.5 px-4 py-2 sm:px-6 sm:py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap'
+                  }
                 >
-                  <CreditCard className="w-3 h-3 sm:w-4 sm:h-4 text-amber-400" />
+                  <CreditCard className={`w-3 h-3 sm:w-4 sm:h-4 ${trialEnabled ? 'text-amber-400' : 'text-slate-950'}`} />
                   {t.viewPlans}
                 </button>
               </div>
 
               <div className="text-[10px] sm:text-xs text-slate-400 pt-0.5 flex flex-wrap items-center justify-center gap-x-2 sm:gap-x-3 gap-y-0.5 tabular-nums font-mono">
-                <span>{lang === 'bn' ? '১ মাস ৳৮০' : '1M ৳80'}</span>
-                <span aria-hidden="true">·</span>
-                <span>{lang === 'bn' ? '৩ মাস ৳২০০' : '3M ৳200'}</span>
-                <span aria-hidden="true">·</span>
-                <span>{lang === 'bn' ? '৬ মাস ৳৪৫০' : '6M ৳450'}</span>
-                <span aria-hidden="true">·</span>
-                <span>{lang === 'bn' ? '১ বছর ৳৮০০' : '1Y ৳800'}</span>
+                {(plans && plans.length > 0 ? plans : getEffectivePlans()).map((p, idx) => {
+                  const shortEn =
+                    p.id === '1m' ? '1M' : p.id === '3m' ? '3M' : p.id === '6m' ? '6M' : '1Y';
+                  return (
+                    <span key={p.id} className="inline-flex items-center gap-2 sm:gap-3">
+                      {idx > 0 && <span aria-hidden="true">·</span>}
+                      <span>
+                        {lang === 'bn'
+                          ? `${p.labelBn} ৳${toBengaliDigits(p.priceBdt)}`
+                          : `${shortEn} ৳${p.priceBdt}`}
+                      </span>
+                    </span>
+                  );
+                })}
               </div>
             </div>
           </div>
