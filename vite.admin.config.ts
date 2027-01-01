@@ -38,6 +38,7 @@ export default defineConfig({
   build: {
     outDir: 'dist-admin',
     emptyOutDir: true,
+    chunkSizeWarningLimit: 800,
     rollupOptions: {
       input: path.resolve(rootDir, 'admin.html'),
       output: {
