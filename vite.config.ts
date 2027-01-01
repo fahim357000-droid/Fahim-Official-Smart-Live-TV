@@ -59,7 +59,12 @@ export default defineConfig(() => {
             '**/assets/channel-logos/**',
             'assets/channel-logos/**',
           ],
-          navigateFallbackDenylist: [/^\/api\//, /^\/admin-manifest\.json$/],
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /^\/admin-manifest\.json$/,
+            /^\/admin(\/|$)/,
+            /^\/admin\.html$/,
+          ],
           runtimeCaching: [
             {
               urlPattern: /\/assets\/channel-logos\/.*/i,

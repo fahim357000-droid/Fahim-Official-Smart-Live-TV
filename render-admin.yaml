@@ -10,4 +10,4 @@ services:
         destination: /index.html
     envVars:
       - key: VITE_API_BASE_URL
-        value: https://fahim-official-smart-live-tv-4uz8.onrender.com
+        sync: false

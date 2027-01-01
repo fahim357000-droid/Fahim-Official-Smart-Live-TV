@@ -1,9 +1,9 @@
 {
   "id": "/",
-  "name": "Fahim TV Admin Controller",
-  "short_name": "Fahim TV Admin",
-  "description": "Standalone linked Admin Control Software for Fahim Official Smart Live TV.",
-  "theme_color": "#120C32",
+  "name": "Fahim Admin Panel",
+  "short_name": "Fahim Admin",
+  "description": "Separate Admin Control Panel for Fahim Official Smart Live TV.",
+  "theme_color": "#4C1D95",
   "background_color": "#09061B",
   "display": "standalone",
   "orientation": "any",

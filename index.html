@@ -50,6 +50,36 @@
 
       window.addEventListener('load', hideMediaNotification);
       window.addEventListener('pageshow', hideMediaNotification);
+
+      // One-time cleanup for any browser that cached an older Admin HTML under the TV origin
+      (function () {
+        try {
+          if (localStorage.getItem('ssf_tv_sw_clean_v3') === '1') return;
+          localStorage.setItem('ssf_tv_sw_clean_v3', '1');
+          var hadSw = false;
+          var tasks = [];
+          if ('serviceWorker' in navigator) {
+            tasks.push(
+              navigator.serviceWorker.getRegistrations().then(function (regs) {
+                if (regs.length > 0) hadSw = true;
+                return Promise.all(regs.map(function (r) { return r.unregister(); }));
+              })
+            );
+          }
+          if ('caches' in window) {
+            tasks.push(
+              caches.keys().then(function (keys) {
+                return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+              })
+            );
+          }
+          if (tasks.length > 0) {
+            Promise.all(tasks).then(function () {
+              if (hadSw) window.location.reload();
+            }).catch(function () {});
+          }
+        } catch (e) {}
+      })();
     </script>
   </body>
 </html>

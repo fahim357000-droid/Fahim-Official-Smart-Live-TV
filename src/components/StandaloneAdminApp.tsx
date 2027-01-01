@@ -4,7 +4,6 @@ import { APP_CONFIG, resolveBrandLogoUrl } from '../config/appConfig.ts';
 import type { Lang } from '../i18n/translations.ts';
 import type { AppSettings, AuthSession } from '../types/tv.ts';
 import {
-  DEFAULT_RENDER_BACKEND_URL,
   adminFetch,
   getAdminBackendBaseUrl,
   getAdminDisplayOrigin,
@@ -80,6 +79,36 @@ export function StandaloneAdminApp() {
   useEffect(() => {
     void fetchSettings();
   }, [fetchSettings, backendVersion]);
+
+  // If hosted separately without a valid backend URL yet, show the Server Link bar automatically
+  useEffect(() => {
+    let active = true;
+    adminFetch('/api/health', { cache: 'no-store' })
+      .then((r) => {
+        if (!active) return;
+        const ct = r.headers.get('content-type') || '';
+        if (!r.ok || !ct.includes('application/json')) {
+          setServerPanelOpen(true);
+          setServerMsg(
+            lang === 'bn'
+              ? 'সংযুক্ত করতে আপনার মেইন টিভি Web Service-এর আসল Render URL এখানে বসিয়ে "সংযুক্ত করুন" চাপুন।'
+              : 'Enter your live Main TV Web Service URL here and tap Connect.',
+          );
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setServerPanelOpen(true);
+        setServerMsg(
+          lang === 'bn'
+            ? 'টিভি সার্ভারের সাথে সংযোগ পাওয়া যায়নি — সঠিক Render URL বসিয়ে "সংযুক্ত করুন" চাপুন।'
+            : 'Could not reach the TV server — enter the live Render URL and tap Connect.',
+        );
+      });
+    return () => {
+      active = false;
+    };
+  }, [backendVersion, lang]);
 
   // Restore saved admin token automatically on startup
   useEffect(() => {
@@ -306,7 +335,7 @@ export function StandaloneAdminApp() {
                 type="url"
                 value={backendDraft}
                 onChange={(e) => setBackendDraft(e.target.value)}
-                placeholder={DEFAULT_RENDER_BACKEND_URL}
+                placeholder="https://your-main-tv-app.onrender.com"
                 className="w-full px-3 py-2 rounded-xl bg-slate-950/70 border border-white/20 text-xs sm:text-sm text-white font-mono focus:outline-none focus:border-cyan-400"
               />
             </div>
@@ -316,15 +345,6 @@ export function StandaloneAdminApp() {
                 className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold whitespace-nowrap"
               >
                 {lang === 'bn' ? 'সংযুক্ত করুন' : 'Connect'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setBackendDraft(DEFAULT_RENDER_BACKEND_URL);
-                }}
-                className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-white whitespace-nowrap"
-              >
-                {lang === 'bn' ? 'Render URL' : 'Use Render'}
               </button>
               <button
                 type="button"

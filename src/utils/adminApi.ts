@@ -1,5 +1,5 @@
 export const LS_ADMIN_BACKEND_URL = 'ssf_admin_backend_url_v1';
-export const DEFAULT_RENDER_BACKEND_URL = 'https://fahim-official-smart-live-tv-4uz8.onrender.com';
+export const DEFAULT_RENDER_BACKEND_URL = 'https://your-main-tv-app.onrender.com';
 
 function normalizeBaseUrl(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, '');

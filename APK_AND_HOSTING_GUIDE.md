@@ -7,7 +7,7 @@
   - **Android TV / Smart TV রিমোট সাপোর্ট (NO Mouse Mode):** `Arrow Up / Down / Left / Right`, `OK / Enter`, `Back`, `Channel Up / Down`, `0-9` নম্বর দিয়ে সরাসরি রিমোটে সব কাজ করবে।
 - **আলাদা এডমিন সফটওয়্যার (Standalone Admin Controller):**
   - সম্পূর্ণ আলাদা বিল্ড (`npm run build:admin` → `dist-admin/`) — এর ভেতরে কোনো টিভি প্লেয়ার লোড হয় না।
-  - সরাসরি আপনার মেইন টিভি ব্যাকএন্ড সার্ভারের (`https://fahim-official-smart-live-tv-4uz8.onrender.com`) সাথে রিয়েল-টাইম সিঙ্কে যুক্ত।
+  - সরাসরি আপনার মেইন টিভি ব্যাকএন্ড সার্ভারের (`https://fahim-official-smart-live-tv-tube.onrender.com`) সাথে রিয়েল-টাইম সিঙ্কে যুক্ত।
   - এখান থেকে সাবস্ক্রাইবার অ্যাক্টিভ, MAC যোগ, দাম/প্ল্যান, লোগো, নোটিশ বা চ্যানেল ক্রম বদলালে **সাথে সাথে মেইন টিভি অ্যাপ ও APK-তে অটোমেটিক আপডেট হবে।**
 
 ---
@@ -15,7 +15,7 @@
 ## ২. কোথায় ও কীভাবে হোস্ট করবেন (সম্পূর্ণ ফ্রি-তে সম্ভব!)
 
 ### ক) মেইন টিভি ব্যাকএন্ড + ওয়েব অ্যাপ (Render Web Service — আপনার বর্তমান হোস্টিং)
-- **URL:** `https://fahim-official-smart-live-tv-4uz8.onrender.com`
+- **URL:** `https://fahim-official-smart-live-tv-tube.onrender.com`
 - Render Dashboard → আপনার Web Service → **Environment Variables**-এ এই ভেরিয়েবলগুলো দিন:
   - `NODE_ENV` = `production`
   - `SESSION_SECRET` = যেকোনো লম্বা গোপন স্ট্রিং
@@ -28,7 +28,7 @@
    - Render Dashboard → **New +** → **Static Site** → একই GitHub Repo সিলেক্ট করুন।
    - **Build Command:** `npm install --include=dev && npm run build:admin`
    - **Publish Directory:** `dist-admin`
-   - **Environment Variable:** `VITE_API_BASE_URL` = `https://fahim-official-smart-live-tv-4uz8.onrender.com`
+   - **Environment Variable:** `VITE_API_BASE_URL` = `https://fahim-official-smart-live-tv-tube.onrender.com`
    - **Redirects/Rewrites:** Source `/*` → Destination `/admin.html` (Action: **Rewrite**)
    - ডিপ্লয় হলে আপনি পাবেন সম্পূর্ণ আলাদা একটা **এডমিন URL** (যেমন: `https://fahim-tv-admin-controller.onrender.com`)!
    - ফোনে Chrome থেকে খুলে **Add to Home screen / Install App** করলেই এটি আপনার ফোনে আলাদা এডমিন অ্যাপ হিসেবে বসে যাবে।

@@ -4714,7 +4714,6 @@ res.json(bundle);
 
   if (process.env.NODE_ENV === 'production') {
     const distPath = path.resolve(APP_ROOT, 'dist');
-    const distAdminPath = path.resolve(APP_ROOT, 'dist-admin');
     const publicPath = path.resolve(APP_ROOT, 'public');
     const manifestPath = path.join(distPath, 'manifest.webmanifest');
     app.get(['/manifest.webmanifest', '/manifest.json'], (_req: Request, res: Response) => {
@@ -4727,28 +4726,11 @@ res.json(bundle);
       res.status(404).json({ error: 'Manifest not found' });
     });
 
-    // Serve completely standalone Admin Software bundle (`dist-admin/`) when accessed on /admin
-    if (fs.existsSync(distAdminPath)) {
-      app.use(
-        express.static(distAdminPath, {
-          index: false,
-          setHeaders: (res, filePath) => {
-            if (filePath.includes(`${path.sep}assets${path.sep}`)) {
-              res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-            }
-          },
-        }),
-      );
-      app.get(['/admin', '/admin/*'], (_req: Request, res: Response) => {
-        const adminIndex = path.join(distAdminPath, 'admin.html');
-        if (fs.existsSync(adminIndex)) {
-          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-          res.sendFile(adminIndex);
-          return;
-        }
-        res.status(404).send('Standalone Admin Software build not found.');
-      });
-    }
+    // ALWAYS serve strictly the Main Live TV viewer app (zero Admin HTML ever served in production TV server)
+    app.get(['/', '/index.html'], (_req: Request, res: Response) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
 
     app.use(
       express.static(distPath, {
@@ -4770,6 +4752,7 @@ res.json(bundle);
         },
       }),
     );
+
     if (fs.existsSync(publicPath)) {
       app.use(
         express.static(publicPath, {

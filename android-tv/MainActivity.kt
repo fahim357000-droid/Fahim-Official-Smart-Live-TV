@@ -19,7 +19,7 @@ import androidx.appcompat.app.AppCompatActivity
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
-    private val tvAppUrl = "https://fahim-official-smart-live-tv-4uz8.onrender.com/"
+    private val tvAppUrl = "https://fahim-official-smart-live-tv-tube.onrender.com/"
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
