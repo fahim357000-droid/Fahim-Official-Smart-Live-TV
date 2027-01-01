@@ -242,9 +242,12 @@ service cloud.firestore {
       allow update: if isAdmin() && isValidId(configId) && configId == 'settings' && isValidAppSettings(incoming())
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'brandName', 'brandLogoUrl', 'tagline', 'themePreset', 'bgColorHex', 'accentColorHex',
-          'fontScale', 'trialMinutes', 'announcementEnabled', 'announcementText', 'maintenanceMode',
-          'bkashNumber', 'supportWhatsapp', 'androidApkUrl', 'androidTvApkUrl', 'windowsExeUrl',
-          'iosAppUrl', 'defaultChannelId', 'updatedAt'
+          'fontScale', 'trialEnabled', 'trialMinutes', 'announcementEnabled', 'announcementText',
+          'noticeBoardEnabled', 'sportsEnabled', 'floatingWhatsappEnabled', 'maintenanceMode',
+          'paymentLabel', 'bkashNumber', 'supportWhatsapp', 'helplineNumber', 'supportEmail',
+          'price1m', 'price3m', 'price6m', 'price1y', 'days1m', 'days3m', 'days6m', 'days1y',
+          'androidApkUrl', 'androidTvApkUrl', 'windowsExeUrl', 'iosAppUrl', 'defaultChannelId',
+          'updatedAt'
         ]);
       allow delete: if false;
     }
