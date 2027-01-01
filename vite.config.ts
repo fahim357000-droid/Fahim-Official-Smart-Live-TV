@@ -64,6 +64,8 @@ export default defineConfig(() => {
             /^\/admin-manifest\.json$/,
             /^\/admin(\/|$)/,
             /^\/admin\.html$/,
+            /^\/posters(\/|$)/,
+            /^\/posters\.html$/,
           ],
           runtimeCaching: [
             {
