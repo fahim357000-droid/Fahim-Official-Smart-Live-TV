@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- Android TV Leanback compatibility: NO touchscreen or mouse required -->
+    <!-- Compatible with BOTH Android Phones/Tablets AND Android TV / Google TV -->
     <uses-feature
         android:name="android.software.leanback"
         android:required="false" />
@@ -14,20 +14,20 @@
 
     <application
         android:allowBackup="true"
-        android:banner="@drawable/tv_banner"
+        android:banner="@drawable/tv_banner_logo"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="Fahim Official Smart Live TV"
         android:supportsRtl="true"
-        android:theme="@style/Theme.AppCompat.NoActionBar"
+        android:theme="@style/Theme.FahimLiveTV"
         android:usesCleartextTraffic="false">
 
         <activity
             android:name=".MainActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|uiMode|screenLayout|smallestScreenSize"
             android:exported="true"
-            android:launchMode="singleTask"
-            android:screenOrientation="landscape">
+            android:launchMode="singleTask">
 
             <!-- Phone / Tablet launcher -->
             <intent-filter>
@@ -35,7 +35,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Native Android TV / Google TV Leanback Home launcher (NO mouse mode!) -->
+            <!-- Native Android TV / Google TV Leanback Home launcher -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
