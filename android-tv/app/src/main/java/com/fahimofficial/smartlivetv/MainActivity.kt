@@ -18,6 +18,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -49,6 +50,7 @@ class MainActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private val appUrl = "https://mfbbezgdvm.onrender.com/"
     private var isTvDevice = false
+    private var webFullscreenActive = false
     private var retryScheduled = false
     private var pageLoadedOnce = false
 
@@ -185,6 +187,27 @@ class MainActivity : AppCompatActivity() {
                         userAgentString = "$userAgentString Android TV Leanback"
                     }
                 }
+
+                addJavascriptInterface(object {
+                    @JavascriptInterface
+                    fun setFullscreen(enabled: Boolean) {
+                        runOnUiThread {
+                            if (isFinishing || isDestroyed) return@runOnUiThread
+                            webFullscreenActive = enabled
+                            if (isTvDevice) {
+                                hideSystemBarsSafely()
+                                return@runOnUiThread
+                            }
+                            if (enabled) {
+                                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                rootLayout.post { hideSystemBarsSafely() }
+                            } else if (customFullscreenView == null) {
+                                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                rootLayout.post { showSystemBarsSafely() }
+                            }
+                        }
+                    }
+                }, "FahimApp")
 
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(
@@ -348,6 +371,13 @@ class MainActivity : AppCompatActivity() {
                 exitFullscreenVideo()
                 return true
             }
+            if (webFullscreenActive && activeWebView != null) {
+                activeWebView.evaluateJavascript(
+                    "window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));",
+                    null
+                )
+                return true
+            }
             if (activeWebView != null && activeWebView.canGoBack()) {
                 activeWebView.goBack()
                 return true
@@ -398,7 +428,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && (isTvDevice || customFullscreenView != null)) {
+        if (hasFocus && (isTvDevice || customFullscreenView != null || webFullscreenActive)) {
             rootLayout.post { hideSystemBarsSafely() }
         }
     }

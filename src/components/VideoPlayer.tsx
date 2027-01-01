@@ -1101,15 +1101,33 @@ export function VideoPlayer({
   const effectiveFullscreen = isFullscreen || pseudoFullscreen;
 
   useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
     if (effectiveFullscreen || tvMode) {
       document.documentElement.dataset.playerFullscreen = 'true';
     } else {
       delete document.documentElement.dataset.playerFullscreen;
     }
+    if (pseudoFullscreen) {
+      document.body.style.overflow = 'hidden';
+    }
+    const nativeApp = (window as Window & {
+      FahimApp?: { setFullscreen?: (enabled: boolean) => void };
+    }).FahimApp;
+    try {
+      nativeApp?.setFullscreen?.(pseudoFullscreen);
+    } catch {
+      // Ignore bridge errors
+    }
     return () => {
       delete document.documentElement.dataset.playerFullscreen;
+      document.body.style.overflow = prevOverflow;
+      try {
+        nativeApp?.setFullscreen?.(false);
+      } catch {
+        // Ignore bridge errors
+      }
     };
-  }, [effectiveFullscreen, tvMode]);
+  }, [effectiveFullscreen, pseudoFullscreen, tvMode]);
 
   const togglePlayPause = () => {
     const video = videoRef.current;
@@ -1193,49 +1211,16 @@ export function VideoPlayer({
 
     if (!el) return;
 
-    // 1. Try standard / prefixed container fullscreen
-    try {
-      if (typeof el.requestFullscreen === 'function') {
-        await el.requestFullscreen();
-        setPseudoFullscreen(false);
-        try {
-          await (
-            screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }
-          )?.lock?.('landscape');
-        } catch {
-          // Orientation lock unsupported on desktop or non-installed tabs
-        }
-        return;
-      }
-      if (typeof el.webkitRequestFullscreen === 'function') {
-        await el.webkitRequestFullscreen();
-        return;
-      }
-      if (typeof el.mozRequestFullScreen === 'function') {
-        await el.mozRequestFullScreen();
-        return;
-      }
-      if (typeof el.msRequestFullscreen === 'function') {
-        await el.msRequestFullscreen();
-        return;
-      }
-    } catch {
-      // Blocked by iframe policy or mobile WebView — fall through to iOS / CSS fullscreen
-    }
-
-    // 2. iOS Safari native video fullscreen fallback
-    if (video && typeof video.webkitEnterFullscreen === 'function') {
-      try {
-        video.webkitEnterFullscreen();
-        setIsFullscreen(true);
-        return;
-      } catch {
-        // Fall through to CSS fullscreen
-      }
-    }
-
-    // 3. Universal full-viewport CSS fullscreen fallback (always works inside iframes & TV browsers)
+    // Use clean in-app full-viewport overlay so Chrome/Android browsers NEVER display
+    // the white "...onrender.com – Drag from top and swipe..." toast over the player controls.
     setPseudoFullscreen(true);
+    try {
+      await (
+        screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }
+      )?.lock?.('landscape');
+    } catch {
+      // Orientation lock is optional and unsupported on non-fullscreen tabs / desktop
+    }
   };
 
   const togglePiP = async () => {
@@ -1291,31 +1276,12 @@ export function VideoPlayer({
     }
   }, [tvMode]);
 
-  // Auto-enter fullscreen on Smart TV / when TV Mode is active and playback begins
+  // Auto-enter clean in-app fullscreen on Smart TV / when TV Mode is active and playback begins
   useEffect(() => {
     if (!tvMode || !authSession || status !== 'playing' || effectiveFullscreen || tvAutoFsDismissedRef.current) {
       return;
     }
-    const el = containerRef.current as (HTMLDivElement & {
-      webkitRequestFullscreen?: () => Promise<void> | void;
-    }) | null;
-    if (!el) return;
-    const enterTvFullscreen = async () => {
-      try {
-        if (typeof el.requestFullscreen === 'function') {
-          await el.requestFullscreen();
-          return;
-        }
-        if (typeof el.webkitRequestFullscreen === 'function') {
-          await el.webkitRequestFullscreen();
-          return;
-        }
-      } catch {
-        // Smart TV browser blocked ungestured native fullscreen — use full-viewport CSS fullscreen
-      }
-      setPseudoFullscreen(true);
-    };
-    void enterTvFullscreen();
+    setPseudoFullscreen(true);
   }, [tvMode, authSession, status, effectiveFullscreen]);
 
   // Clean up OSD / digit timers on unmount
@@ -1500,7 +1466,7 @@ export function VideoPlayer({
       : null;
 
   const videoStageClass = pseudoFullscreen
-    ? 'fixed inset-0 z-[100] w-screen h-[100dvh] rounded-none border-0'
+    ? 'fixed inset-0 z-[120] w-screen h-[100dvh] rounded-none border-0 bg-black'
     : isFullscreen
       ? 'relative w-full h-full rounded-none border-0'
       : embeddedInFrame
