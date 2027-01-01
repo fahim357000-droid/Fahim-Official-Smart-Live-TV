@@ -1,0 +1,53 @@
+name: Build Android TV APK
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'android-tv/**'
+      - '.github/workflows/build-android-tv-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Android TV APK
+        working-directory: android-tv
+        run: gradle assembleDebug --no-daemon
+
+      - name: Prepare APK file
+        run: cp android-tv/app/build/outputs/apk/debug/app-debug.apk Fahim-Official-Smart-Live-TV.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fahim-Official-Smart-Live-TV-APK
+          path: Fahim-Official-Smart-Live-TV.apk
+
+      - name: Publish Direct Download Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-tv-apk
+          name: Fahim Official Smart Live TV (Android TV APK)
+          body: |
+            Direct installable Android TV / Smart TV APK (Pure D-pad Remote Control, Zero Mouse Mode, Fullscreen).
+          files: Fahim-Official-Smart-Live-TV.apk
+          make_latest: 'true'
