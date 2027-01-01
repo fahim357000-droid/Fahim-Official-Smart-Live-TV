@@ -16,7 +16,7 @@ import type { Lang } from '../i18n/translations.ts';
 import type { DevicePlatform } from '../hooks/usePWAInstall.ts';
 import type { AppSettings } from '../types/tv.ts';
 import { AppUpdateModal } from './AppUpdateModal.tsx';
-import roseDownloadBg from '../assets/images/rose_download_bg_1798822338316.jpg';
+import colorfulDownloadBg from '../assets/images/colorful_download_bg_1798823896783.jpg';
 
 interface DownloadAppModalProps {
   open: boolean;
@@ -218,38 +218,43 @@ export function DownloadAppModal({
   return (
     <>
       <div
-        className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 bg-[#120408]/88 backdrop-blur-sm overflow-y-auto"
+        className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 bg-[#080d1b]/80 backdrop-blur-sm overflow-y-auto"
         role="dialog"
         aria-modal="true"
         aria-labelledby="download-app-modal-title"
         onClick={onClose}
       >
         <div
-          className="relative w-full max-w-xl max-h-[94vh] flex flex-col rounded-3xl bg-[#16060b] border border-rose-400/30 shadow-2xl overflow-hidden sm:my-auto text-white"
+          className="relative w-full max-w-xl max-h-[94vh] p-[1.5px] rounded-[26px] bg-gradient-to-br from-[#38bdf8] via-[#a855f7] to-[#f59e0b] shadow-2xl shadow-[#060916]/80 sm:my-auto flex flex-col"
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Rose Flower Ambient Background Layer */}
+          <div className="relative w-full flex-1 min-h-0 flex flex-col rounded-[24.5px] bg-[#0d1528] overflow-hidden text-white">
+          {/* Colorful Flowing Silk Wave Background Layer */}
           <img
-            src={roseDownloadBg}
+            src={colorfulDownloadBg}
             alt=""
             aria-hidden="true"
             referrerPolicy="no-referrer"
-            className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-55"
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-95"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#1a050c]/82 via-[#18050b]/76 to-[#110308]/92"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0d1528]/62 via-[#121034]/46 to-[#0a1020]/80"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_10%,rgba(56,189,248,0.22),transparent_44%),radial-gradient(circle_at_88%_18%,rgba(168,85,247,0.22),transparent_45%),radial-gradient(circle_at_50%_94%,rgba(245,158,11,0.18),transparent_48%)]"
           />
 
-          {/* Minimal Clean Header */}
-          <div className="relative z-10 px-5 sm:px-7 py-4 border-b border-rose-200/15 flex items-center justify-between gap-3 shrink-0 bg-[#140409]/70 backdrop-blur-md">
+          {/* Minimal Clean Header (matched to .app-surface-header) */}
+          <div className="relative z-10 px-5 sm:px-7 py-4 border-b border-amber-400/25 flex items-center justify-between gap-3 shrink-0 bg-[#120c22]/68 backdrop-blur-md">
             <div className="flex items-center gap-2.5 min-w-0">
               <img
                 src={resolveBrandLogoUrl(appSettings?.brandLogoUrl)}
                 alt={brandName}
-                className="w-8 h-8 rounded-lg object-cover border border-rose-300/50 shrink-0"
+                className="w-8 h-8 rounded-lg object-cover border border-amber-300/55 shrink-0 shadow-sm"
               />
-              <span className="font-display text-sm sm:text-base font-extrabold tracking-tight text-white truncate">
+              <span className="font-display text-sm sm:text-base font-extrabold tracking-tight text-white truncate drop-shadow-sm">
                 {brandName}
               </span>
             </div>
@@ -257,7 +262,7 @@ export function DownloadAppModal({
               type="button"
               onClick={onClose}
               aria-label={isBn ? 'বন্ধ করুন' : 'Close'}
-              className="min-h-[44px] min-w-[44px] -mr-2 rounded-xl flex items-center justify-center text-rose-100 hover:text-white hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 shrink-0"
+              className="min-h-[44px] min-w-[44px] -mr-2 rounded-xl flex items-center justify-center text-white/90 hover:text-white hover:bg-white/15 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 shrink-0"
             >
               <X className="w-5 h-5" />
             </button>
@@ -267,7 +272,7 @@ export function DownloadAppModal({
           <div className="relative z-10 overflow-y-auto px-5 sm:px-7 py-6 sm:py-7 space-y-6">
             {/* Hero Block */}
             <div className="space-y-3">
-              <p className="text-xs font-bold tracking-wider text-amber-300 tabular-nums">
+              <p className="text-xs font-bold tracking-wider text-amber-200 tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]">
                 {isBn
                   ? `${channelCountText} চ্যানেল · লাইভ খেলা · Android TV, ফোন ও পিসি`
                   : `${channelCountText} channels · Live events · Android TV, phone & PC`}
@@ -275,14 +280,14 @@ export function DownloadAppModal({
 
               <h2
                 id="download-app-modal-title"
-                className="font-display text-[32px] sm:text-[42px] font-extrabold leading-[1.06] tracking-tight text-white [text-wrap:balance]"
+                className="font-display text-[32px] sm:text-[42px] font-extrabold leading-[1.06] tracking-tight text-white [text-wrap:balance] drop-shadow-[0_2px_8px_rgba(12,9,36,0.65)]"
               >
                 {isBn
                   ? 'সব চ্যানেল, এক সুন্দর অ্যাপে।'
                   : 'All your channels. One beautiful app.'}
               </h2>
 
-              <p className="text-sm sm:text-base text-slate-200/90 leading-relaxed max-w-[46ch]">
+              <p className="text-sm sm:text-base text-white/90 leading-relaxed max-w-[46ch] drop-shadow-[0_1px_4px_rgba(12,9,36,0.75)]">
                 {isBn
                   ? 'বাংলা, স্পোর্টস, সিনেমা, কার্টুন ও আন্তর্জাতিক লাইভ টিভি একসাথে — পছন্দের তালিকা, রিসেন্ট হিস্ট্রি ও প্রতিটি চ্যানেলের জন্য মাল্টি-লিংক সাপোর্টসহ।'
                   : 'Bangla, sports, movies, kids and global channels together in one fast app — with favorites, recent history and multi-link fallback for every channel.'}
@@ -291,7 +296,7 @@ export function DownloadAppModal({
 
             {/* Installed Confirmation */}
             {(isInstalled || installFeedback === 'accepted') && (
-              <div className="rounded-2xl bg-emerald-500/15 border border-emerald-400/35 px-4 py-3 flex items-center gap-2.5 text-sm text-emerald-100">
+              <div className="rounded-2xl bg-[#072a28]/65 backdrop-blur-md border border-emerald-300/45 px-4 py-3 flex items-center gap-2.5 text-sm text-emerald-50 shadow-sm">
                 <CheckCircle2 className="w-5 h-5 text-emerald-300 shrink-0" />
                 <span>
                   {isBn
@@ -301,13 +306,13 @@ export function DownloadAppModal({
               </div>
             )}
 
-            {/* Primary Stacked Download Buttons (WalaTV hierarchy) */}
+            {/* Primary Stacked Download Buttons */}
             <div className="space-y-2.5">
               <button
                 type="button"
                 disabled={installing}
                 onClick={() => void handleInstallAction('android')}
-                className="w-full min-h-[54px] px-5 rounded-2xl bg-gradient-to-r from-[#e11d48] to-[#f43f5e] hover:from-[#f43f5e] hover:to-[#fb7185] active:scale-[0.99] text-white text-base font-extrabold flex items-center justify-center gap-2.5 transition-all shadow-lg shadow-rose-950/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-rose-300/70 disabled:opacity-60"
+                className="w-full min-h-[54px] px-5 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500 hover:from-emerald-400 hover:via-teal-400 hover:to-sky-400 active:scale-[0.99] text-white text-base font-extrabold flex items-center justify-center gap-2.5 transition-all shadow-lg shadow-[#0a1020]/55 border border-white/25 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/80 disabled:opacity-60"
               >
                 <Smartphone className="w-5 h-5 shrink-0" />
                 <span>
@@ -325,7 +330,7 @@ export function DownloadAppModal({
                 type="button"
                 disabled={installing}
                 onClick={() => void handleInstallAction('pc')}
-                className="w-full min-h-[54px] px-5 rounded-2xl bg-[#f7c948] hover:bg-[#ffda66] active:scale-[0.99] text-[#241b02] text-base font-extrabold flex items-center justify-center gap-2.5 transition-all shadow-lg shadow-black/40 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-200/70 disabled:opacity-60"
+                className="w-full min-h-[54px] px-5 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-300 hover:from-amber-400 hover:to-yellow-200 active:scale-[0.99] text-[#1c1300] text-base font-extrabold flex items-center justify-center gap-2.5 transition-all shadow-lg shadow-[#0a1020]/50 border border-amber-100/55 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-200/85 disabled:opacity-60"
               >
                 <Laptop className="w-5 h-5 shrink-0" />
                 <span>
@@ -342,9 +347,9 @@ export function DownloadAppModal({
               <button
                 type="button"
                 onClick={() => void handleInstallAction('tv')}
-                className="w-full min-h-[54px] px-5 rounded-2xl bg-[#2a0c16]/80 hover:bg-[#3a1220]/90 active:scale-[0.99] border border-rose-300/30 backdrop-blur-sm text-white text-base font-bold flex items-center justify-center gap-2.5 transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/70"
+                className="w-full min-h-[54px] px-5 rounded-2xl bg-[#0d1528]/72 hover:bg-[#172342]/86 active:scale-[0.99] border border-sky-300/35 backdrop-blur-md text-white text-base font-bold flex items-center justify-center gap-2.5 transition-all shadow-md shadow-[#0a1020]/45 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/80"
               >
-                <Tv className="w-5 h-5 text-rose-300 shrink-0" />
+                <Tv className="w-5 h-5 text-sky-300 shrink-0" />
                 <span>
                   {androidTvApkUrl
                     ? isBn
@@ -361,14 +366,14 @@ export function DownloadAppModal({
                 <button
                   type="button"
                   onClick={() => void handleInstallAction('ios')}
-                  className="min-h-[40px] px-2 text-slate-300 hover:text-white font-semibold underline-offset-4 hover:underline transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-lg"
+                  className="min-h-[40px] px-2 text-white/90 hover:text-white font-semibold underline-offset-4 hover:underline transition-colors drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 rounded-lg"
                 >
                   {isBn ? 'iPhone / iPad-এ ইনস্টল করুন' : 'Install on iPhone / iPad'}
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleCopyAppUrl()}
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-2.5 rounded-lg text-rose-200 hover:text-white font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-2.5 rounded-lg text-amber-100 hover:text-white font-semibold transition-colors drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                 >
                   {copiedUrl ? <Check className="w-4 h-4 text-emerald-300" /> : <Copy className="w-4 h-4" />}
                   <span>
@@ -386,7 +391,7 @@ export function DownloadAppModal({
 
             {/* Expandable 3-Step Install Guide (shown when tapped or PWA prompt unavailable) */}
             {selectedGuide && (
-              <div className="rounded-2xl bg-[#220912]/85 border border-rose-300/25 backdrop-blur-sm p-4 space-y-3">
+              <div className="rounded-2xl bg-[#140e33]/72 border border-white/25 backdrop-blur-md p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-sm font-bold text-white">
                     {isBn
@@ -396,15 +401,15 @@ export function DownloadAppModal({
                   <button
                     type="button"
                     onClick={() => setSelectedGuide(null)}
-                    className="text-xs text-rose-200 hover:text-white px-2 py-1"
+                    className="text-xs text-cyan-200 hover:text-white px-2 py-1"
                   >
                     {isBn ? 'লুকান' : 'Hide'}
                   </button>
                 </div>
-                <ol className="space-y-2 text-sm text-rose-50/95 leading-relaxed">
+                <ol className="space-y-2 text-sm text-white/95 leading-relaxed">
                   {stepsByPlatform[guidePlatform].map((step, i) => (
                     <li key={i} className="flex items-start gap-2.5">
-                      <span className="font-mono tabular-nums text-rose-300 font-bold shrink-0">
+                      <span className="font-mono tabular-nums text-amber-300 font-bold shrink-0">
                         {i + 1}.
                       </span>
                       <span>
@@ -431,29 +436,29 @@ export function DownloadAppModal({
             )}
 
             {/* Honest 2×3 Stats Strip (Zero fake ratings or fake counts) */}
-            <div className="border-t border-rose-200/15 pt-5 grid grid-cols-3 gap-x-4 gap-y-5">
+            <div className="border-t border-white/20 pt-5 grid grid-cols-3 gap-x-4 gap-y-5">
               {stats.map((stat) => (
                 <div key={stat.label} className="min-w-0">
-                  <p className="font-display text-lg sm:text-xl font-extrabold text-white tabular-nums leading-tight truncate">
+                  <p className="font-display text-lg sm:text-xl font-extrabold text-white tabular-nums leading-tight truncate drop-shadow-[0_1px_3px_rgba(12,9,36,0.75)]">
                     {stat.value}
                   </p>
-                  <p className="text-[11px] sm:text-xs font-medium text-rose-100/80 mt-1 leading-tight">
+                  <p className="text-[11px] sm:text-xs font-medium text-white/85 mt-1 leading-tight drop-shadow-[0_1px_2px_rgba(12,9,36,0.75)]">
                     {stat.label}
                   </p>
                 </div>
               ))}
             </div>
 
-            {/* Bottom Editorial Showcase Card */}
-            <div className="rounded-2xl bg-[#220912]/80 border border-rose-300/20 backdrop-blur-sm p-5 space-y-3.5">
+            {/* Bottom Editorial Showcase Card (matched to --app-surface) */}
+            <div className="rounded-2xl bg-[#0d1528]/72 border border-sky-300/25 backdrop-blur-md p-5 space-y-3.5 shadow-lg shadow-[#0a1020]/45">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setPreviewTab('events')}
                   className={`min-h-[36px] px-3.5 rounded-lg text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                     previewTab === 'events'
-                      ? 'bg-[#f7c948] text-[#241b02]'
-                      : 'bg-white/10 text-rose-100 hover:text-white'
+                      ? 'bg-amber-400 text-[#1c1300]'
+                      : 'bg-white/12 text-white/90 hover:text-white'
                   }`}
                 >
                   {isBn ? 'লাইভ ইভেন্ট' : 'Live events'}
@@ -461,10 +466,10 @@ export function DownloadAppModal({
                 <button
                   type="button"
                   onClick={() => setPreviewTab('all')}
-                  className={`min-h-[36px] px-3.5 rounded-lg text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                  className={`min-h-[36px] px-3.5 rounded-lg text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 ${
                     previewTab === 'all'
-                      ? 'bg-[#e11d48] text-white'
-                      : 'bg-white/10 text-rose-100 hover:text-white'
+                      ? 'bg-gradient-to-r from-sky-500 to-indigo-500 text-white'
+                      : 'bg-white/12 text-white/90 hover:text-white'
                   }`}
                 >
                   {isBn ? 'সব চ্যানেল' : 'All channels'}
@@ -518,6 +523,7 @@ export function DownloadAppModal({
                 </button>
               </div>
             </div>
+          </div>
           </div>
         </div>
       </div>

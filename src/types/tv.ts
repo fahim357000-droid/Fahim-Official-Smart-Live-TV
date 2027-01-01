@@ -43,6 +43,35 @@ export interface CatalogResponse {
   featuredChannelId: string;
   streamsAuthorized?: boolean;
   channelOrder?: string[];
+  hiddenChannelIds?: string[];
+  hiddenChannelCount?: number;
+}
+
+export interface AdminChannelItem {
+  id: string;
+  name: string;
+  country: string;
+  countryName: string;
+  countryFlag: string;
+  categories: string[];
+  logo: string | null;
+  position: number | null;
+  isPinned: boolean;
+  isHidden: boolean;
+}
+
+export interface AdminChannelsResponse {
+  channels: AdminChannelItem[];
+  total: number;
+  page: number;
+  limit: number;
+  hasMore: boolean;
+  totalActive: number;
+  totalHidden: number;
+  orderedCount: number;
+  channelOrder: string[];
+  hiddenChannelIds: string[];
+  pinnedTop: AdminChannelItem[];
 }
 
 export interface SubscriptionPlan {

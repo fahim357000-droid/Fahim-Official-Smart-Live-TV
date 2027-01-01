@@ -13,6 +13,7 @@ import {
   FileCode2,
   KeyRound,
   LayoutDashboard,
+  ListOrdered,
   LogOut,
   MonitorSmartphone,
   Palette,
@@ -77,6 +78,7 @@ import {
   type AdminAccessState,
   type CloudSnapshot,
 } from '../utils/cloudSync.ts';
+import { AdminChannelsManager } from './AdminChannelsManager.tsx';
 
 interface AdminPanelModalProps {
   open: boolean;
@@ -135,8 +137,12 @@ export function AdminPanelModal({
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSubmitting, setAuthSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState<
-    'menu' | 'cloud' | 'ai' | 'payments' | 'customers' | 'devices' | 'design' | 'settings' | 'backup'
+    'menu' | 'cloud' | 'channels' | 'ai' | 'payments' | 'customers' | 'devices' | 'design' | 'settings' | 'backup'
   >('menu');
+  const [channelCounts, setChannelCounts] = useState<{ orderedCount: number; totalHidden: number }>({
+    orderedCount: 0,
+    totalHidden: 0,
+  });
 
   const [subscribers, setSubscribers] = useState<SubscriberRecord[]>([]);
   const [trustedDevices, setTrustedDevices] = useState<TrustedDeviceRecord[]>([]);
@@ -1331,7 +1337,7 @@ export function AdminPanelModal({
   const pendingPaymentsCount = paymentRequests.filter((p) => p.status === 'pending').length;
 
   const shapeTiles: {
-    id: 'cloud' | 'ai' | 'payments' | 'customers' | 'devices' | 'design' | 'settings' | 'backup';
+    id: 'cloud' | 'channels' | 'ai' | 'payments' | 'customers' | 'devices' | 'design' | 'settings' | 'backup';
     label: string;
     subtitle: string;
     icon: typeof LayoutDashboard;
@@ -1349,6 +1355,21 @@ export function AdminPanelModal({
       glow: 'shadow-[0_10px_24px_-6px_rgba(16,185,129,0.55)]',
       badge: cloudAccess.status === 'authorized' ? (lang === 'bn' ? 'চালু' : 'ON') : undefined,
       badgeClass: 'bg-white text-emerald-700',
+    },
+    {
+      id: 'channels',
+      label: lang === 'bn' ? 'চ্যানেল ও বিন' : 'Channels & Bin',
+      subtitle: lang === 'bn' ? 'সার্চ, সিরিয়াল ও রিসাইকেল বিন' : 'Search, order & recycle bin',
+      icon: ListOrdered,
+      gradient: 'from-sky-400 via-blue-500 to-indigo-600',
+      glow: 'shadow-[0_10px_24px_-6px_rgba(14,165,233,0.55)]',
+      badge:
+        channelCounts.totalHidden > 0
+          ? `${channelCounts.totalHidden} বিন`
+          : channelCounts.orderedCount > 0
+            ? channelCounts.orderedCount
+            : undefined,
+      badgeClass: channelCounts.totalHidden > 0 ? 'bg-white text-rose-600' : 'bg-white text-sky-700',
     },
     {
       id: 'ai',
@@ -1720,8 +1741,8 @@ export function AdminPanelModal({
                     </p>
                   </div>
 
-                  {/* 8 Glossy 3D Excel-Style RGB Shape Buttons */}
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+                  {/* 9 Glossy 3D Excel-Style RGB Shape Buttons */}
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
                     {shapeTiles.map((tile) => {
                       const Icon = tile.icon;
                       return (
@@ -1955,6 +1976,19 @@ export function AdminPanelModal({
                 </section>
               )}
 
+              {/* PANEL: CHANNELS, ORDERING & RECYCLE BIN */}
+              {activeTab === 'channels' && (
+                <AdminChannelsManager
+                  lang={lang}
+                  authorizedFetch={authorizedFetch}
+                  onDataChanged={onDataChanged}
+                  onSyncCloud={() => {
+                    void syncNowToCloud(true);
+                  }}
+                  onCountsChange={setChannelCounts}
+                />
+              )}
+
               {/* PANEL: AI ADMIN ASSISTANT */}
               {activeTab === 'ai' && (
                 <section className="rounded-2xl bg-[#14103B]/90 border border-fuchsia-400/35 p-4 sm:p-5 shadow-[0_10px_28px_-10px_rgba(217,70,239,0.35)] space-y-3.5 min-w-0">
@@ -2001,12 +2035,16 @@ export function AdminPanelModal({
                       ? [
                           'মোট হিসাব দেখাও',
                           'পেন্ডিং পেমেন্ট দেখাও',
+                          'চ্যানেল সিরিয়াল দেখাও',
+                          'রিসাইকেল বিন দেখাও',
                           'এক্টিভ গ্রাহক তালিকা',
                           'ট্রায়াল ১০ মিনিট করো',
                         ]
                       : [
                           'Show dashboard overview',
                           'List pending payments',
+                          'Show channel order',
+                          'Show recycle bin',
                           'List active subscribers',
                           'Set trial to 10 minutes',
                         ]

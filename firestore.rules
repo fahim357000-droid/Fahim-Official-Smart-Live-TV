@@ -152,11 +152,20 @@ service cloud.firestore {
     }
 
     function isValidChannelOrder(data) {
-      let allowedKeys = ['order', 'updatedAt'];
-      return data.keys().hasAll(allowedKeys)
+      let requiredKeys = ['order', 'updatedAt'];
+      let allowedKeys = ['order', 'hiddenIds', 'updatedAt'];
+      return data.keys().hasAll(requiredKeys)
         && data.keys().hasOnly(allowedKeys)
         && data.order is list && data.order.size() <= 500
         && (data.order.size() == 0 || (data.order[0] is string && data.order[0].size() <= 120))
+        && (
+          !('hiddenIds' in data)
+          || (
+            data.hiddenIds is list
+            && data.hiddenIds.size() <= 1000
+            && (data.hiddenIds.size() == 0 || (data.hiddenIds[0] is string && data.hiddenIds[0].size() <= 120))
+          )
+        )
         && data.updatedAt is timestamp && data.updatedAt == request.time;
     }
 
@@ -258,7 +267,7 @@ service cloud.firestore {
       allow list: if false;
       allow create: if isAdmin() && isValidId(configId) && configId == 'order' && isValidChannelOrder(incoming());
       allow update: if isAdmin() && isValidId(configId) && configId == 'order' && isValidChannelOrder(incoming())
-        && incoming().diff(existing()).affectedKeys().hasOnly(['order', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['order', 'hiddenIds', 'updatedAt']);
       allow delete: if false;
     }
 

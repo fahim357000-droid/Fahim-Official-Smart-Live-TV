@@ -469,6 +469,7 @@ interface SubscriptionStore {
   subscribers: SubscriberRecord[];
   trustedDevices: TrustedDeviceRecord[];
   channelOrder: string[];
+  hiddenChannelIds: string[];
   trialClaims: Record<string, TrialClaimRecord>;
   paymentRequests: PaymentRequestRecord[];
   verifiedReceipts: VerifiedReceiptRecord[];
@@ -653,6 +654,9 @@ function ensureStore(): SubscriptionStore {
         channelOrder: Array.isArray(parsed.channelOrder)
           ? parsed.channelOrder.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
           : [],
+        hiddenChannelIds: Array.isArray(parsed.hiddenChannelIds)
+          ? parsed.hiddenChannelIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+          : [],
         trialClaims: validTrials,
         paymentRequests: Array.isArray(parsed.paymentRequests)
           ? parsed.paymentRequests.filter(
@@ -697,6 +701,7 @@ function ensureStore(): SubscriptionStore {
     subscribers: [],
     trustedDevices: [],
     channelOrder: [],
+    hiddenChannelIds: [],
     trialClaims: {},
     paymentRequests: [],
     verifiedReceipts: [],
@@ -2608,23 +2613,310 @@ res.json(bundle);
     res.json({ deleted: true, stats: computeStats(store.subscribers) });
   });
 
+  const sanitizeChannelIdList = (raw: unknown, maxLen: number): string[] => {
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const item of raw) {
+      if (typeof item !== 'string') continue;
+      const id = item.trim().slice(0, 120);
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      out.push(id);
+      if (out.length >= maxLen) break;
+    }
+    return out;
+  };
+
+  const toAdminChannelItem = (
+    ch: TvChannel,
+    orderIndex: Map<string, number>,
+    hiddenSet: Set<string>,
+  ) => {
+    const posIdx = orderIndex.get(ch.id);
+    const isHidden = hiddenSet.has(ch.id);
+    return {
+      id: ch.id,
+      name: ch.name,
+      country: ch.country,
+      countryName: ch.countryName,
+      countryFlag: ch.countryFlag,
+      categories: ch.categories,
+      logo: ch.logo,
+      position: !isHidden && posIdx !== undefined ? posIdx + 1 : null,
+      isPinned: !isHidden && posIdx !== undefined,
+      isHidden,
+    };
+  };
+
+  const buildOrderedPinnedList = (catalog: CatalogCache, store: SubscriptionStore) => {
+    const hiddenSet = new Set(store.hiddenChannelIds);
+    const orderIndex = new Map<string, number>();
+    store.channelOrder.forEach((id, idx) => orderIndex.set(id, idx));
+    const pinned: ReturnType<typeof toAdminChannelItem>[] = [];
+    for (const id of store.channelOrder) {
+      if (hiddenSet.has(id)) continue;
+      const ch = catalog.channelMap.get(id);
+      if (!ch) continue;
+      pinned.push(toAdminChannelItem(ch, orderIndex, hiddenSet));
+      if (pinned.length >= 60) break;
+    }
+    return pinned;
+  };
+
+  app.get('/api/admin/channels', requireAdmin, async (req: AuthedRequest, res: Response) => {
+    try {
+      const catalog = await getCatalog();
+      const store = ensureStore();
+      const hiddenSet = new Set(store.hiddenChannelIds);
+      const orderIndex = new Map<string, number>();
+      store.channelOrder.forEach((id, idx) => orderIndex.set(id, idx));
+
+      const viewRaw = String(req.query.view ?? 'active').toLowerCase();
+      const view: 'active' | 'bin' | 'ordered' =
+        viewRaw === 'bin' ? 'bin' : viewRaw === 'ordered' ? 'ordered' : 'active';
+      const q = String(req.query.q ?? '').trim().toLowerCase();
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const limit = Math.min(100, Math.max(12, Number(req.query.limit) || 40));
+
+      let pool: TvChannel[];
+      if (view === 'bin') {
+        pool = store.hiddenChannelIds
+          .map((id) => catalog.channelMap.get(id))
+          .filter((ch): ch is TvChannel => Boolean(ch));
+      } else if (view === 'ordered') {
+        pool = store.channelOrder
+          .filter((id) => !hiddenSet.has(id))
+          .map((id) => catalog.channelMap.get(id))
+          .filter((ch): ch is TvChannel => Boolean(ch));
+      } else {
+        pool = catalog.channels.filter((ch) => !hiddenSet.has(ch.id));
+        if (store.channelOrder.length > 0) {
+          pool = [...pool].sort((a, b) => {
+            const aIdx = orderIndex.get(a.id);
+            const bIdx = orderIndex.get(b.id);
+            if (aIdx !== undefined && bIdx !== undefined) return aIdx - bIdx;
+            if (aIdx !== undefined) return -1;
+            if (bIdx !== undefined) return 1;
+            return 0;
+          });
+        }
+      }
+
+      if (q) {
+        pool = pool.filter(
+          (ch) =>
+            ch.name.toLowerCase().includes(q) ||
+            ch.id.toLowerCase().includes(q) ||
+            ch.countryName.toLowerCase().includes(q) ||
+            ch.country.toLowerCase().includes(q) ||
+            ch.categories.some((c) => c.toLowerCase().includes(q)),
+        );
+      }
+
+      const total = pool.length;
+      const start = (page - 1) * limit;
+      const items = pool.slice(start, start + limit).map((ch) => toAdminChannelItem(ch, orderIndex, hiddenSet));
+      const totalActive = catalog.channels.filter((ch) => !hiddenSet.has(ch.id)).length;
+      const totalHidden = store.hiddenChannelIds.filter((id) => catalog.channelMap.has(id)).length;
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        channels: items,
+        total,
+        page,
+        limit,
+        hasMore: start + items.length < total,
+        totalActive,
+        totalHidden,
+        orderedCount: store.channelOrder.filter((id) => !hiddenSet.has(id)).length,
+        channelOrder: store.channelOrder,
+        hiddenChannelIds: store.hiddenChannelIds,
+        pinnedTop: buildOrderedPinnedList(catalog, store),
+      });
+    } catch (err) {
+      console.error('Admin channels list error:', err);
+      res.status(500).json({ error: 'Failed to load channels' });
+    }
+  });
+
+  app.post('/api/admin/channels/move', requireAdmin, async (req: AuthedRequest, res: Response) => {
+    try {
+      const channelId = typeof req.body?.channelId === 'string' ? req.body.channelId.trim().slice(0, 120) : '';
+      if (!channelId) {
+        res.status(400).json({ error: 'channelId is required' });
+        return;
+      }
+      const catalog = await getCatalog();
+      const ch = catalog.channelMap.get(channelId);
+      if (!ch) {
+        res.status(404).json({ error: 'Channel not found' });
+        return;
+      }
+      const store = ensureStore();
+      const hiddenSet = new Set(store.hiddenChannelIds);
+      if (hiddenSet.has(channelId)) {
+        store.hiddenChannelIds = store.hiddenChannelIds.filter((id) => id !== channelId);
+      }
+
+      const rawPos = req.body?.position;
+      const currentOrdered = store.channelOrder.filter((id) => id !== channelId && !hiddenSet.has(id));
+      const existingIdx = store.channelOrder.indexOf(channelId);
+      let targetIdx = 0;
+
+      if (rawPos === 'top' || rawPos === 'first') {
+        targetIdx = 0;
+      } else if (rawPos === 'up') {
+        targetIdx = existingIdx > 0 ? existingIdx - 1 : 0;
+      } else if (rawPos === 'down') {
+        targetIdx = existingIdx >= 0 ? Math.min(currentOrdered.length, existingIdx + 1) : 0;
+      } else if (rawPos === 'bottom' || rawPos === 'end') {
+        targetIdx = currentOrdered.length;
+      } else {
+        const num = Number(rawPos);
+        if (!Number.isFinite(num)) {
+          res.status(400).json({ error: 'Invalid position' });
+          return;
+        }
+        targetIdx = Math.max(0, Math.min(currentOrdered.length, Math.round(num) - 1));
+      }
+
+      currentOrdered.splice(targetIdx, 0, channelId);
+      store.channelOrder = currentOrdered.slice(0, 500);
+      store.settings = normalizeAppSettings({
+        ...store.settings,
+        defaultChannelId: store.channelOrder[0] || '',
+      });
+      saveStore(store);
+      broadcastLiveEvent('catalog');
+      broadcastLiveEvent('settings');
+      res.json({
+        ok: true,
+        channelId,
+        channelName: ch.name,
+        position: Math.min(store.channelOrder.indexOf(channelId) + 1, 500),
+        channelOrder: store.channelOrder,
+        hiddenChannelIds: store.hiddenChannelIds,
+        pinnedTop: buildOrderedPinnedList(catalog, store),
+      });
+    } catch (err) {
+      console.error('Admin channel move error:', err);
+      res.status(500).json({ error: 'Failed to reorder channel' });
+    }
+  });
+
+  app.post('/api/admin/channels/hide', requireAdmin, async (req: AuthedRequest, res: Response) => {
+    try {
+      const channelId = typeof req.body?.channelId === 'string' ? req.body.channelId.trim().slice(0, 120) : '';
+      if (!channelId) {
+        res.status(400).json({ error: 'channelId is required' });
+        return;
+      }
+      const catalog = await getCatalog();
+      const ch = catalog.channelMap.get(channelId);
+      const store = ensureStore();
+      if (!store.hiddenChannelIds.includes(channelId)) {
+        store.hiddenChannelIds = [channelId, ...store.hiddenChannelIds].slice(0, 1000);
+      }
+      const hadInOrder = store.channelOrder.includes(channelId);
+      if (hadInOrder) {
+        store.channelOrder = store.channelOrder.filter((id) => id !== channelId);
+      }
+      if (store.settings.defaultChannelId === channelId || hadInOrder) {
+        store.settings = normalizeAppSettings({
+          ...store.settings,
+          defaultChannelId: store.channelOrder[0] || '',
+        });
+      }
+      saveStore(store);
+      broadcastLiveEvent('catalog');
+      broadcastLiveEvent('settings');
+      res.json({
+        ok: true,
+        channelId,
+        channelName: ch?.name || channelId,
+        channelOrder: store.channelOrder,
+        hiddenChannelIds: store.hiddenChannelIds,
+        totalHidden: store.hiddenChannelIds.length,
+        pinnedTop: buildOrderedPinnedList(catalog, store),
+      });
+    } catch (err) {
+      console.error('Admin channel hide error:', err);
+      res.status(500).json({ error: 'Failed to move channel to recycle bin' });
+    }
+  });
+
+  app.post('/api/admin/channels/restore', requireAdmin, async (req: AuthedRequest, res: Response) => {
+    try {
+      const catalog = await getCatalog();
+      const store = ensureStore();
+      const restoreAll = Boolean(req.body?.restoreAll);
+      const toTop = Boolean(req.body?.toTop);
+
+      if (restoreAll) {
+        store.hiddenChannelIds = [];
+      } else {
+        const channelId = typeof req.body?.channelId === 'string' ? req.body.channelId.trim().slice(0, 120) : '';
+        if (!channelId) {
+          res.status(400).json({ error: 'channelId is required' });
+          return;
+        }
+        store.hiddenChannelIds = store.hiddenChannelIds.filter((id) => id !== channelId);
+        if (toTop && catalog.channelMap.has(channelId)) {
+          store.channelOrder = [channelId, ...store.channelOrder.filter((id) => id !== channelId)].slice(0, 500);
+          store.settings = normalizeAppSettings({
+            ...store.settings,
+            defaultChannelId: store.channelOrder[0] || '',
+          });
+        }
+      }
+      saveStore(store);
+      broadcastLiveEvent('catalog');
+      if (toTop) broadcastLiveEvent('settings');
+      res.json({
+        ok: true,
+        channelOrder: store.channelOrder,
+        hiddenChannelIds: store.hiddenChannelIds,
+        totalHidden: store.hiddenChannelIds.length,
+        pinnedTop: buildOrderedPinnedList(catalog, store),
+      });
+    } catch (err) {
+      console.error('Admin channel restore error:', err);
+      res.status(500).json({ error: 'Failed to restore channel' });
+    }
+  });
+
+  app.put('/api/admin/channels/recycle-bin', requireAdmin, (req: AuthedRequest, res: Response) => {
+    const rawIds = req.body?.hiddenIds;
+    if (!Array.isArray(rawIds)) {
+      res.status(400).json({ error: 'hiddenIds must be an array' });
+      return;
+    }
+    const store = ensureStore();
+    store.hiddenChannelIds = sanitizeChannelIdList(rawIds, 1000);
+    const hiddenSet = new Set(store.hiddenChannelIds);
+    store.channelOrder = store.channelOrder.filter((id) => !hiddenSet.has(id));
+    if (hiddenSet.has(store.settings.defaultChannelId)) {
+      store.settings = normalizeAppSettings({
+        ...store.settings,
+        defaultChannelId: store.channelOrder[0] || '',
+      });
+    }
+    saveStore(store);
+    broadcastLiveEvent('catalog');
+    broadcastLiveEvent('settings');
+    res.json({ ok: true, hiddenChannelIds: store.hiddenChannelIds, channelOrder: store.channelOrder });
+  });
+
   app.put('/api/admin/channel-order', requireAdmin, (req: AuthedRequest, res: Response) => {
     const rawOrder = req.body?.order;
     if (!Array.isArray(rawOrder)) {
       res.status(400).json({ error: 'order must be an array of channel IDs' });
       return;
     }
-    const seen = new Set<string>();
-    const cleaned: string[] = [];
-    for (const item of rawOrder) {
-      if (typeof item !== 'string') continue;
-      const id = item.trim().slice(0, 120);
-      if (!id || seen.has(id)) continue;
-      seen.add(id);
-      cleaned.push(id);
-      if (cleaned.length >= 500) break;
-    }
     const store = ensureStore();
+    const hiddenSet = new Set(store.hiddenChannelIds);
+    const cleaned = sanitizeChannelIdList(rawOrder, 500).filter((id) => !hiddenSet.has(id));
     store.channelOrder = cleaned;
     store.settings = normalizeAppSettings({
       ...store.settings,
@@ -2633,7 +2925,12 @@ res.json(bundle);
     saveStore(store);
     broadcastLiveEvent('catalog');
     broadcastLiveEvent('settings');
-    res.json({ ok: true, channelOrder: store.channelOrder, settings: store.settings });
+    res.json({
+      ok: true,
+      channelOrder: store.channelOrder,
+      hiddenChannelIds: store.hiddenChannelIds,
+      settings: store.settings,
+    });
   });
 
   // --- Public & Admin App Settings Routes ---
@@ -2759,6 +3056,7 @@ res.json(bundle);
     res.json({
       settings: normalizeAppSettings(store.settings),
       channelOrder: store.channelOrder,
+      hiddenChannelIds: store.hiddenChannelIds,
       trustedDevices: store.trustedDevices,
       subscribers: store.subscribers,
       paymentRequests: store.paymentRequests,
@@ -2778,17 +3076,14 @@ res.json(bundle);
       broadcastLiveEvent('settings');
     }
 
+    if (Array.isArray(body.hiddenChannelIds)) {
+      store.hiddenChannelIds = sanitizeChannelIdList(body.hiddenChannelIds, 1000);
+      broadcastLiveEvent('catalog');
+    }
+
     if (Array.isArray(body.channelOrder)) {
-      const seen = new Set<string>();
-      const cleaned: string[] = [];
-      for (const item of body.channelOrder) {
-        if (typeof item !== 'string') continue;
-        const id = item.trim().slice(0, 120);
-        if (!id || seen.has(id)) continue;
-        seen.add(id);
-        cleaned.push(id);
-        if (cleaned.length >= 500) break;
-      }
+      const hiddenSet = new Set(store.hiddenChannelIds);
+      const cleaned = sanitizeChannelIdList(body.channelOrder, 500).filter((id) => !hiddenSet.has(id));
       store.channelOrder = cleaned;
       if (cleaned[0]) {
         store.settings = normalizeAppSettings({ ...store.settings, defaultChannelId: cleaned[0] });
@@ -3133,12 +3428,15 @@ res.json(bundle);
     {
       type: 'function' as const,
       name: 'manage_channels',
-      description: 'Search live TV channels, view current top custom order, move a channel to top/bottom/position, or reset channel order.',
+      description: 'Search live TV channels, view current top custom order, move a channel to any position (1, 2, 3, top, bottom), hide/remove a channel to the Recycle Bin, list the Recycle Bin, restore a channel or restore all from the Recycle Bin, or reset channel order.',
       parameters: {
         type: 'object',
         properties: {
-          action: { type: 'string', description: 'search | list_order | move | reset_order' },
-          query: { type: 'string', description: 'Channel name or ID to search/move.' },
+          action: {
+            type: 'string',
+            description: 'search | list_order | move | hide | restore | restore_all | list_bin | reset_order',
+          },
+          query: { type: 'string', description: 'Channel name or ID to search/move/hide/restore.' },
           position: { type: 'string', description: 'top | bottom | 1-based number (e.g. 1, 2, 5).' },
         },
         required: ['action'],
@@ -3447,6 +3745,7 @@ res.json(bundle);
     if (toolName === 'manage_channels') {
       const action = typeof args.action === 'string' ? args.action.trim().toLowerCase() : 'search';
       const cat = await getCatalog();
+      const hiddenSet = new Set(store.hiddenChannelIds);
       if (action === 'reset_order') {
         store.channelOrder = [];
         store.settings = normalizeAppSettings({ ...store.settings, defaultChannelId: '' });
@@ -3458,18 +3757,87 @@ res.json(bundle);
         actions.push({ tool: toolName, summary: 'চ্যানেলের ক্রম ডিফল্টে রিসেট হয়েছে', ok: true });
         return { ok: true, reset: true };
       }
+      if (action === 'restore_all') {
+        const count = store.hiddenChannelIds.length;
+        store.hiddenChannelIds = [];
+        saveStore(store);
+        broadcastLiveEvent('catalog');
+        refreshScopes.add('catalog');
+        actions.push({ tool: toolName, summary: `রিসাইকেল বিন থেকে ${count}টি চ্যানেল ফিরিয়ে আনা হয়েছে`, ok: true });
+        return { ok: true, restoredCount: count };
+      }
+      if (action === 'list_bin') {
+        const binItems = store.hiddenChannelIds
+          .map((id) => cat.channelMap.get(id))
+          .filter((c): c is TvChannel => Boolean(c))
+          .slice(0, 30)
+          .map((c) => ({ id: c.id, name: c.name, country: c.country }));
+        actions.push({ tool: toolName, summary: `রিসাইকেল বিনে ${store.hiddenChannelIds.length}টি চ্যানেল আছে`, ok: true });
+        return { totalHidden: store.hiddenChannelIds.length, items: binItems };
+      }
       if (action === 'list_order') {
+        const orderedItems = store.channelOrder
+          .filter((id) => !hiddenSet.has(id))
+          .map((id) => cat.channelMap.get(id))
+          .filter((c): c is TvChannel => Boolean(c));
+        const fallbackItems = cat.channels.filter((c) => !hiddenSet.has(c.id)).slice(0, 20);
+        const top = (orderedItems.length > 0 ? orderedItems : fallbackItems).slice(0, 20);
         actions.push({ tool: toolName, summary: 'বর্তমান শীর্ষ চ্যানেল তালিকা দেখা হয়েছে', ok: true });
         return {
-          customOrderCount: store.channelOrder.length,
-          topChannels: cat.channels.slice(0, 20).map((c, i) => ({ pos: i + 1, id: c.id, name: c.name, country: c.country })),
+          customOrderCount: orderedItems.length,
+          recycleBinCount: store.hiddenChannelIds.length,
+          topChannels: top.map((c, i) => ({ pos: i + 1, id: c.id, name: c.name, country: c.country })),
         };
       }
       const query = typeof args.query === 'string' ? args.query.trim().toLowerCase() : '';
-      const matches = cat.channels.filter((c) => c.id.toLowerCase() === query || c.name.toLowerCase().includes(query));
+      const matches = cat.channels.filter(
+        (c) => c.id.toLowerCase() === query || c.name.toLowerCase().includes(query),
+      );
       if (action === 'search') {
         actions.push({ tool: toolName, summary: `"${query}"-এর জন্য ${matches.length}টি চ্যানেল পাওয়া গেছে`, ok: true });
-        return { matches: matches.slice(0, 20).map((c) => ({ id: c.id, name: c.name, country: c.country })) };
+        return {
+          matches: matches.slice(0, 20).map((c) => ({
+            id: c.id,
+            name: c.name,
+            country: c.country,
+            inRecycleBin: hiddenSet.has(c.id),
+          })),
+        };
+      }
+      if (action === 'hide' || action === 'remove' || action === 'delete') {
+        const ch = matches[0];
+        if (!ch) {
+          actions.push({ tool: toolName, summary: `চ্যানেল "${query}" পাওয়া যায়নি`, ok: false });
+          return { error: 'Channel not found.' };
+        }
+        if (!store.hiddenChannelIds.includes(ch.id)) {
+          store.hiddenChannelIds = [ch.id, ...store.hiddenChannelIds].slice(0, 1000);
+        }
+        store.channelOrder = store.channelOrder.filter((id) => id !== ch.id);
+        store.settings = normalizeAppSettings({
+          ...store.settings,
+          defaultChannelId: store.channelOrder[0] || '',
+        });
+        saveStore(store);
+        broadcastLiveEvent('catalog');
+        broadcastLiveEvent('settings');
+        refreshScopes.add('catalog');
+        refreshScopes.add('settings');
+        actions.push({ tool: toolName, summary: `"${ch.name}" রিসাইকেল বিনে পাঠানো হয়েছে`, ok: true });
+        return { ok: true, hidden: ch.name, recycleBinCount: store.hiddenChannelIds.length };
+      }
+      if (action === 'restore') {
+        const ch = matches.find((c) => hiddenSet.has(c.id)) ?? matches[0];
+        if (!ch) {
+          actions.push({ tool: toolName, summary: `রিসাইকেল বিনে "${query}" পাওয়া যায়নি`, ok: false });
+          return { error: 'Channel not found in recycle bin.' };
+        }
+        store.hiddenChannelIds = store.hiddenChannelIds.filter((id) => id !== ch.id);
+        saveStore(store);
+        broadcastLiveEvent('catalog');
+        refreshScopes.add('catalog');
+        actions.push({ tool: toolName, summary: `"${ch.name}" রিসাইকেল বিন থেকে ফিরিয়ে আনা হয়েছে`, ok: true });
+        return { ok: true, restored: ch.name, recycleBinCount: store.hiddenChannelIds.length };
       }
       if (action === 'move') {
         const ch = matches[0];
@@ -3477,7 +3845,10 @@ res.json(bundle);
           actions.push({ tool: toolName, summary: `চ্যানেল "${query}" পাওয়া যায়নি`, ok: false });
           return { error: 'Channel not found.' };
         }
-        const currentIds = cat.channels.map((c) => c.id).filter((id) => id !== ch.id);
+        if (hiddenSet.has(ch.id)) {
+          store.hiddenChannelIds = store.hiddenChannelIds.filter((id) => id !== ch.id);
+        }
+        const currentIds = store.channelOrder.filter((id) => id !== ch.id && !hiddenSet.has(id));
         const posRaw = typeof args.position === 'string' ? args.position.trim().toLowerCase() : 'top';
         let targetIndex = 0;
         if (posRaw === 'bottom' || posRaw === 'end') {
@@ -3568,7 +3939,8 @@ res.json(bundle);
     if (!client) {
       res.status(503).json({
         error: 'ai_not_configured',
-        message: 'Gemini API key সেট করা নেই। অনুগ্রহ করে AI Studio-এর Settings > Secrets প্যানেল চেক করুন।',
+        message:
+          'সার্ভারে GEMINI_API_KEY যুক্ত করা নেই। Render-এর Environment Variables-এ GEMINI_API_KEY বসালেই AI মোড সাথে সাথে চালু হয়ে যাবে। (এছাড়া সব কাজ ম্যানুয়ালি চ্যানেল ও বিন ও সেটিংস প্যানেল থেকেই এখনই করা যাচ্ছে।)',
       });
       return;
     }
@@ -3597,7 +3969,7 @@ res.json(bundle);
 
     const systemInstruction =
       'You are the 𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥 Admin Control Assistant. Reply concisely and clearly in Bengali (unless the admin writes in English). ' +
-      'You have real tools to inspect stats, manage subscribers, approve/reject bKash payments, manage trusted MAC devices, search/reorder TV channels, and update live app settings, subscription prices/durations, contacts, feature toggles & branding/theme (trialEnabled, trialMinutes, announcementText, announcementEnabled, noticeBoardEnabled, sportsEnabled, floatingWhatsappEnabled, maintenanceMode, paymentLabel, bkashNumber, supportWhatsapp, helplineNumber, supportEmail, price1m, price3m, price6m, price1y, days1m, days3m, days6m, days1y, androidApkUrl, androidTvApkUrl, windowsExeUrl, iosAppUrl, brandName, tagline, brandLogoUrl, themePreset, bgColorHex, accentColorHex, fontScale, defaultChannelId). ' +
+      'You have real tools to inspect stats, manage subscribers, approve/reject bKash payments, manage trusted MAC devices, search/reorder TV channels, move channels into the Recycle Bin (hide), list/restore Recycle Bin channels (restore/restore_all), and update live app settings, subscription prices/durations, contacts, feature toggles & branding/theme. ' +
       'Always execute the right tool instead of guessing data, then confirm clearly what was done. Never ask for or expose API keys, passcodes, or secrets.';
 
     const actions: AdminAssistantAction[] = [];
@@ -3631,7 +4003,15 @@ res.json(bundle);
 
         conversation.push(...(steps as Array<Record<string, unknown>>));
         for (const call of functionCalls) {
-          const result = await executeAdminAiTool(call.name, call.arguments, actions, refreshScopes);
+          let parsedArgs: unknown = call.arguments;
+          if (typeof parsedArgs === 'string') {
+            try {
+              parsedArgs = JSON.parse(parsedArgs);
+            } catch {
+              parsedArgs = {};
+            }
+          }
+          const result = await executeAdminAiTool(call.name, parsedArgs, actions, refreshScopes);
           conversation.push({
             type: 'function_result',
             call_id: call.id,
@@ -3655,7 +4035,7 @@ res.json(bundle);
       res.status(isAuth ? 403 : isQuota ? 429 : 502).json({
         error: isAuth ? 'api_key_error' : isQuota ? 'rate_limited' : 'ai_failed',
         message: isAuth
-          ? 'Gemini API Key-এ সমস্যা আছে। অনুগ্রহ করে Settings > Secrets প্যানেল চেক করুন।'
+          ? 'Gemini API Key-এ সমস্যা আছে। Render Environment বা Settings > Secrets প্যানেল চেক করুন।'
           : isQuota
             ? 'এই মুহূর্তে AI কোটা শেষ বা সীমিত আছে। কিছুক্ষণ পর আবার চেষ্টা করুন।'
             : `AI সার্ভার থেকে উত্তর আসেনি: ${msg.slice(0, 160)}`,
@@ -3891,7 +4271,10 @@ res.json(bundle);
       const page = Math.max(1, Number(req.query.page) || 1);
       const limit = Math.min(120, Math.max(12, Number(req.query.limit) || 48));
 
-      let filtered = catalog.channels;
+      const store = ensureStore();
+      const hiddenSet = new Set(store.hiddenChannelIds);
+      const visibleCatalogChannels = catalog.channels.filter((ch) => !hiddenSet.has(ch.id));
+      let filtered = visibleCatalogChannels;
 
       if (country && country !== 'ALL') {
         filtered = filtered.filter((ch) => ch.country === country);
@@ -3910,8 +4293,7 @@ res.json(bundle);
         );
       }
 
-      const store = ensureStore();
-      const savedOrder = store.channelOrder;
+      const savedOrder = store.channelOrder.filter((id) => !hiddenSet.has(id));
       if (savedOrder.length > 0) {
         const orderIndex = new Map<string, number>();
         savedOrder.forEach((id, idx) => orderIndex.set(id, idx));
@@ -3940,15 +4322,19 @@ res.json(bundle);
         hasMore: start + pageItems.length < total,
         countries: catalog.countries,
         categories: catalog.categories,
-        totalCatalogChannels: catalog.channels.length,
+        totalCatalogChannels: visibleCatalogChannels.length,
         featuredChannelId:
           savedOrder[0] ||
-          store.settings.defaultChannelId ||
-          catalog.channels[0]?.id ||
+          (store.settings.defaultChannelId && !hiddenSet.has(store.settings.defaultChannelId)
+            ? store.settings.defaultChannelId
+            : '') ||
+          visibleCatalogChannels[0]?.id ||
           VERIFIED_PRIORITY_CHANNELS[0]?.id ||
           '',
         streamsAuthorized,
         channelOrder: savedOrder,
+        hiddenChannelIds: store.hiddenChannelIds,
+        hiddenChannelCount: store.hiddenChannelIds.length,
       });
     } catch (err) {
       console.error('Catalog error:', err);
@@ -3960,6 +4346,11 @@ res.json(bundle);
     try {
       const catalog = await getCatalog();
       const id = String(req.params.id ?? '');
+      const store = ensureStore();
+      if (store.hiddenChannelIds.includes(id) && req.auth?.role !== 'admin') {
+        res.status(404).json({ error: 'Channel is currently hidden in Recycle Bin' });
+        return;
+      }
       const channel = catalog.channelMap.get(id);
       if (!channel) {
         res.status(404).json({ error: 'Channel not found' });

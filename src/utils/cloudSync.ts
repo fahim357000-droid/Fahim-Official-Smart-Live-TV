@@ -316,6 +316,7 @@ function sanitizeSettingsPayload(raw: AppSettings) {
 export interface CloudSnapshot {
   settings: AppSettings | null;
   channelOrder: string[];
+  hiddenChannelIds?: string[];
   trustedDevices: TrustedDeviceRecord[];
   subscribers: SubscriberRecord[];
   paymentRequests: PaymentRequestRecord[];
@@ -381,9 +382,11 @@ export function subscribeToPublicSettings(
 export async function loadPublicCloudConfig(): Promise<{
   settings: AppSettings | null;
   channelOrder: string[] | null;
+  hiddenChannelIds: string[] | null;
 }> {
   let settings: AppSettings | null = null;
   let channelOrder: string[] | null = null;
+  let hiddenChannelIds: string[] | null = null;
   try {
     const snap = await getDoc(doc(db, 'appConfig', 'settings'));
     if (snap.exists()) {
@@ -395,15 +398,20 @@ export async function loadPublicCloudConfig(): Promise<{
   try {
     const ordSnap = await getDoc(doc(db, 'channelConfig', 'order'));
     if (ordSnap.exists()) {
-      const list = ordSnap.data()?.order;
+      const ordData = ordSnap.data();
+      const list = ordData?.order;
       if (Array.isArray(list)) {
         channelOrder = list.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, 500);
+      }
+      const hidden = ordData?.hiddenIds;
+      if (Array.isArray(hidden)) {
+        hiddenChannelIds = hidden.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, 1000);
       }
     }
   } catch {
     // Optional public fallback
   }
-  return { settings, channelOrder };
+  return { settings, channelOrder, hiddenChannelIds };
 }
 
 export async function pushSettingsToCloud(settings: AppSettings): Promise<boolean> {
@@ -417,18 +425,28 @@ export async function pushSettingsToCloud(settings: AppSettings): Promise<boolea
   }
 }
 
-export async function pushChannelOrderToCloud(order: string[]): Promise<boolean> {
+export async function pushChannelOrderToCloud(
+  order: string[],
+  hiddenChannelIds?: string[],
+): Promise<boolean> {
   if (!isVerifiedCloudAdmin()) return false;
   const path = 'channelConfig/order';
-  const cleaned = order
+  const cleanedOrder = order
     .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
     .map((x) => x.trim().slice(0, 120))
     .slice(0, 500);
+  const payload: { order: string[]; hiddenIds?: string[]; updatedAt: ReturnType<typeof serverTimestamp> } = {
+    order: cleanedOrder,
+    updatedAt: serverTimestamp(),
+  };
+  if (Array.isArray(hiddenChannelIds)) {
+    payload.hiddenIds = hiddenChannelIds
+      .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+      .map((x) => x.trim().slice(0, 120))
+      .slice(0, 1000);
+  }
   try {
-    await setDoc(doc(db, 'channelConfig', 'order'), {
-      order: cleaned,
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(doc(db, 'channelConfig', 'order'), payload);
     return true;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -614,6 +632,7 @@ export async function pullFullCloudSnapshot(): Promise<CloudSnapshot> {
   return {
     settings: pub.settings,
     channelOrder: pub.channelOrder ?? [],
+    hiddenChannelIds: pub.hiddenChannelIds ?? [],
     trustedDevices,
     subscribers,
     paymentRequests,
@@ -631,7 +650,7 @@ export async function pushSnapshotToCloud(snapshot: CloudSnapshot): Promise<{
   if (snapshot.settings) {
     await pushSettingsToCloud(snapshot.settings);
   }
-  await pushChannelOrderToCloud(snapshot.channelOrder ?? []);
+  await pushChannelOrderToCloud(snapshot.channelOrder ?? [], snapshot.hiddenChannelIds ?? []);
   let devices = 0;
   for (const dev of snapshot.trustedDevices.slice(0, 500)) {
     if (await pushDeviceToCloud(dev)) devices += 1;

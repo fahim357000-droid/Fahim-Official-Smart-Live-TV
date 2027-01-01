@@ -266,6 +266,7 @@ export default function App() {
   const [channelOrder, setChannelOrder] = useState<string[]>(() =>
     loadStoredArray<string>(LS_CHANNEL_ORDER).filter((id) => typeof id === 'string'),
   );
+  const [hiddenChannelIds, setHiddenChannelIds] = useState<string[]>([]);
   const [reorderMode, setReorderMode] = useState(false);
   const [editingPosId, setEditingPosId] = useState<string | null>(null);
   const [posInput, setPosInput] = useState('');
@@ -342,6 +343,9 @@ export default function App() {
             }
             if (cloud.channelOrder && cloud.channelOrder.length > 0) {
               setChannelOrder((prev) => (prev.length > 0 ? prev : cloud.channelOrder!));
+            }
+            if (Array.isArray(cloud.hiddenChannelIds)) {
+              setHiddenChannelIds(cloud.hiddenChannelIds);
             }
           });
           unsubSettings = cs.subscribeToPublicSettings((liveSettings) => {
@@ -1024,6 +1028,9 @@ export default function App() {
         if (serverOrder.length > 0) {
           setChannelOrder(serverOrder);
         }
+        const serverHidden = Array.isArray(data.hiddenChannelIds) ? data.hiddenChannelIds : [];
+        const serverHiddenSet = new Set(serverHidden);
+        setHiddenChannelIds(serverHidden);
 
         if (isFirstPage) {
           setChannels(data.channels);
@@ -1080,12 +1087,19 @@ export default function App() {
             } else if (authSession && data.streamsAuthorized) {
               setActiveChannel((prev) => {
                 if (!prev) return first;
+                if (serverHiddenSet.has(prev.id)) return first;
                 if (prev.isCustom) return prev;
                 const match = data.channels.find((c) => c.id === prev.id);
                 if (match && match.streams.length > 0) {
                   return isSameStreamList(prev, match) ? prev : match;
                 }
                 if (prev.streams.length === 0) return first;
+                return prev;
+              });
+            } else {
+              setActiveChannel((prev) => {
+                if (!prev) return first;
+                if (serverHiddenSet.has(prev.id)) return first;
                 return prev;
               });
             }
@@ -1188,10 +1202,20 @@ export default function App() {
     });
   }, []);
 
+  const hiddenChannelSet = useMemo(() => new Set(hiddenChannelIds), [hiddenChannelIds]);
+  const visibleFavorites = useMemo(
+    () => favorites.filter((c) => !hiddenChannelSet.has(c.id)),
+    [favorites, hiddenChannelSet],
+  );
+  const visibleRecentChannels = useMemo(
+    () => recentChannels.filter((c) => !hiddenChannelSet.has(c.id)),
+    [recentChannels, hiddenChannelSet],
+  );
+
   const displayedChannels = useMemo(() => {
     if (viewMode === 'favorites') {
       const q = debouncedSearch.toLowerCase();
-      return favorites.filter(
+      return visibleFavorites.filter(
         (c) =>
           !q ||
           c.name.toLowerCase().includes(q) ||
@@ -1202,6 +1226,7 @@ export default function App() {
     const matchingCustom =
       page === 1 && (selectedCountry === 'ALL' || selectedCountry === 'CUSTOM')
         ? customChannels.filter((c) => {
+            if (hiddenChannelSet.has(c.id)) return false;
             const matchesCat =
               selectedCategory === 'ALL' || c.categories.includes(selectedCategory);
             const q = debouncedSearch.toLowerCase();
@@ -1211,10 +1236,12 @@ export default function App() {
           })
         : [];
 
-    return applyChannelOrder([...matchingCustom, ...channels], channelOrder);
+    const visibleCatalogChannels = channels.filter((c) => !hiddenChannelSet.has(c.id));
+    return applyChannelOrder([...matchingCustom, ...visibleCatalogChannels], channelOrder);
   }, [
     viewMode,
-    favorites,
+    visibleFavorites,
+    hiddenChannelSet,
     debouncedSearch,
     page,
     selectedCountry,
@@ -1623,7 +1650,7 @@ export default function App() {
     {
       id: 'favorites',
       label: lang === 'bn' ? 'পছন্দ' : 'FAVORITES',
-      count: favorites.length,
+      count: visibleFavorites.length,
       Icon: Heart,
       accent: 'text-pink-300 bg-pink-500/20',
       activeRing: 'bg-pink-400 border-pink-200 text-slate-950',
@@ -2119,13 +2146,13 @@ export default function App() {
           </section>
 
           {/* Recently Watched Strip */}
-          {recentChannels.length > 1 && (
+          {visibleRecentChannels.length > 1 && (
             <section className="mt-5" aria-label={t.recentlyWatched}>
               <h2 className="font-display text-sm font-semibold text-slate-300 mb-2">
                 {t.recentlyWatched}
               </h2>
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-                {recentChannels.slice(0, 10).map((ch) => (
+                {visibleRecentChannels.slice(0, 10).map((ch) => (
                   <button
                     key={`recent-${ch.id}`}
                     type="button"
@@ -2265,9 +2292,9 @@ export default function App() {
             </div>
           )}
 
-          {/* Kids & Bangla Cartoon Quick Banner (Motu Patlu Bangla + Live Bangla Cartoon) */}
+          {/* Kids & Bangla Cartoon Quick Banner (Bangla Only: ZB Cartoon, Duronto TV, Motu Patlu Bangla, Rudra Bangla) */}
           {viewMode === 'catalog' && (selectedCategory === 'kids' || selectedCategory === 'animation') && (
-            <div className="mt-4 rounded-2xl bg-gradient-to-r from-[#2e1065]/92 via-[#1e3a8a]/92 to-[#0f766e]/92 border border-amber-300/40 p-3.5 sm:p-4 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="mt-4 rounded-2xl bg-gradient-to-r from-[#2e1065]/92 via-[#1e3a8a]/92 to-[#0f766e]/92 border border-amber-300/40 p-3.5 sm:p-4 shadow-lg flex flex-col gap-3">
               <div className="flex items-start sm:items-center gap-3 min-w-0">
                 <img
                   src="/assets/channel-logos/zbcartoon.svg"
@@ -2277,17 +2304,17 @@ export default function App() {
                 <div className="min-w-0">
                   <p className="font-display text-sm sm:text-base font-extrabold text-amber-200 leading-snug">
                     {lang === 'bn'
-                      ? 'মটু পাতলু বাংলা ও বাচ্চাদের কার্টুন জোন'
-                      : 'Motu Patlu Bangla & Kids Cartoon Zone'}
+                      ? 'বাংলা কার্টুন জোন — মটু পাতলু ও রুদ্রা বাংলা'
+                      : 'Bangla Cartoon Zone — Motu Patlu & Rudra Bangla'}
                   </p>
                   <p className="text-[11px] sm:text-xs text-slate-100/90 mt-0.5 leading-relaxed">
                     {lang === 'bn'
-                      ? 'লাইভ বাংলা কার্টুন (ZB Cartoon, দুরন্ত টিভি) সরাসরি এই অ্যাপেই দেখুন। মটু পাতলু বাংলা সরাসরি অফিশিয়াল চ্যানেলে দেখতে নিচের বাটনে চাপ দিন।'
-                      : 'Watch live Bangla cartoons (ZB Cartoon, Duronto TV) right here, or open official Motu Patlu Bangla episodes & live streams.'}
+                      ? 'শুধু বাংলা কার্টুন! ZB কার্টুন ও দুরন্ত টিভি সরাসরি এই অ্যাপে দেখুন, আর মটু পাতলু ও রুদ্রা বাংলার অফিশিয়াল পর্ব খুলতে নিচের বাটনে চাপ দিন।'
+                      : 'Bangla only! Watch live ZB Cartoon and Duronto TV here, or open official Motu Patlu Bangla and Rudra Bangla episodes.'}
                   </p>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -2295,19 +2322,40 @@ export default function App() {
                       || VERIFIED_PRIORITY_CHANNELS.find((c) => c.id === 'ZBCartoon.in');
                     if (zb) selectChannel(zb);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold transition-colors whitespace-nowrap shadow-sm"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold transition-colors whitespace-nowrap shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
-                  <Tv className="w-3.5 h-3.5" />
+                  <Tv className="w-3.5 h-3.5 shrink-0" />
                   <span>{lang === 'bn' ? 'ZB কার্টুন বাংলা' : 'ZB Cartoon Bangla'}</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const duronto = channels.find((c) => c.id === 'DurontoTV.bd')
+                      || VERIFIED_PRIORITY_CHANNELS.find((c) => c.id === 'DurontoTV.bd');
+                    if (duronto) selectChannel(duronto);
+                  }}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-extrabold transition-colors whitespace-nowrap shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                >
+                  <Tv className="w-3.5 h-3.5 shrink-0" />
+                  <span>{lang === 'bn' ? 'দুরন্ত টিভি বাংলা' : 'Duronto TV Bangla'}</span>
+                </button>
                 <a
-                  href="https://www.youtube.com/@SonicGangBangla"
+                  href="https://www.youtube.com/@SonicGangBangla/videos"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-400 hover:to-pink-500 text-white text-xs font-extrabold transition-colors whitespace-nowrap shadow-sm"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-400 hover:to-pink-500 text-white text-xs font-extrabold transition-colors whitespace-nowrap shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
                 >
-                  <Smile className="w-3.5 h-3.5" />
+                  <Smile className="w-3.5 h-3.5 shrink-0" />
                   <span>{lang === 'bn' ? 'মটু পাতলু বাংলা ▶' : 'Motu Patlu Bangla ▶'}</span>
+                </a>
+                <a
+                  href="https://www.youtube.com/@RudraTVShow2025Bengali"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white text-xs font-extrabold transition-colors whitespace-nowrap shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>{lang === 'bn' ? 'রুদ্রা বাংলা ▶' : 'Rudra Bangla ▶'}</span>
                 </a>
               </div>
             </div>

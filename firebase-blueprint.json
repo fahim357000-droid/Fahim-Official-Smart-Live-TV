@@ -49,10 +49,11 @@
     },
     "ChannelOrderConfig": {
       "title": "ChannelOrderConfig",
-      "description": "Custom ordered list of top TV channel IDs (max 500) managed strictly by the admin.",
+      "description": "Custom ordered list of top TV channel IDs (max 500) and Recycle Bin hidden channel IDs (max 1000) managed strictly by the admin.",
       "type": "object",
       "properties": {
         "order": { "type": "array", "description": "Ordered channel ID strings, max 500 items." },
+        "hiddenIds": { "type": "array", "description": "Recycle Bin hidden channel ID strings, max 1000 items." },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["order", "updatedAt"]
