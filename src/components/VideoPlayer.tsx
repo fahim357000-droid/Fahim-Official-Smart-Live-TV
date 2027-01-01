@@ -39,6 +39,7 @@ import { APP_CONFIG, getEffectivePlans, resolveBrandLogoUrl, toBengaliDigits } f
 import { TRANSLATIONS, type Lang } from '../i18n/translations.ts';
 import type { AuthSession, QualityPreset, StreamFeed, SubscriptionPlan, TvChannel } from '../types/tv.ts';
 import { ChannelLogo } from './ChannelLogo.tsx';
+import broadcastStudioBackdrop from '../assets/images/broadcast_studio_backdrop_1796783408616.jpg';
 
 interface VideoPlayerProps {
   channel: TvChannel | null;
@@ -1611,12 +1612,12 @@ export function VideoPlayer({
         {!authSession && (
           <div className="absolute inset-0 z-30 flex flex-col items-center justify-center px-3 py-2 sm:p-6 text-center overflow-y-auto">
             <img
-              src="/src/assets/images/broadcast_studio_backdrop_1796783408616.jpg"
+              src={broadcastStudioBackdrop}
               alt={`${brandName} Broadcast Studio`}
               referrerPolicy="no-referrer"
-              className="absolute inset-0 w-full h-full object-cover opacity-35"
+              className="absolute inset-0 w-full h-full object-cover opacity-22"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#0b1224] via-[#0d152a]/75 to-[#16203d]/55" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#050b12] via-[#07111b]/88 to-[#07111b]/72" />
 
             <div className="relative z-10 max-w-lg w-full flex flex-col items-center gap-1.5 sm:gap-3">
               <img
@@ -1696,12 +1697,12 @@ export function VideoPlayer({
         {authSession && (status === 'error' || (!hasFirstFrame && (status === 'idle' || status === 'loading'))) && (
           <div className="absolute inset-0 z-20 flex flex-col items-center justify-center px-3 pt-3 pb-12 sm:px-6 sm:pb-16 text-center pointer-events-auto">
             <img
-              src="/src/assets/images/broadcast_studio_backdrop_1796783408616.jpg"
+              src={broadcastStudioBackdrop}
               alt="Broadcast Studio"
               referrerPolicy="no-referrer"
-              className="absolute inset-0 w-full h-full object-cover opacity-35"
+              className="absolute inset-0 w-full h-full object-cover opacity-22"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#07090D] via-[#07090D]/75 to-[#07090D]/55" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#050b12] via-[#07111b]/88 to-[#07111b]/72" />
 
             <div className="relative z-10 max-w-md flex flex-col items-center gap-1.5 sm:gap-3.5">
               {status === 'loading' && (
@@ -2030,6 +2031,15 @@ export function VideoPlayer({
                 </button>
               </div>
             </div>
+            {(effectiveFullscreen || tvMode) && (
+              <div className="hidden sm:flex items-center justify-center gap-3 mt-1.5 text-[11px] font-medium text-slate-300/90 tracking-wide">
+                <span>{lang === 'bn' ? 'OK · মেনু' : 'OK · menu'}</span>
+                <span aria-hidden="true">·</span>
+                <span>{lang === 'bn' ? 'CH± · চ্যানেল বদলান' : 'CH± · switch channel'}</span>
+                <span aria-hidden="true">·</span>
+                <span>{lang === 'bn' ? 'BACK · বের হন' : 'BACK · exit'}</span>
+              </div>
+            )}
           </div>
         )}
           </div>

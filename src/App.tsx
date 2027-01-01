@@ -2722,7 +2722,23 @@ export default function App() {
             detectedPlatform={pwa.platform}
             initialPlatform={downloadPlatform}
             appSettings={appSettings}
+            totalChannels={totalCatalogChannels}
             onInstall={pwa.install}
+            onSelectSports={() => {
+              if (sportsEnabled) {
+                setSportsScheduleOpen(true);
+                window.setTimeout(() => {
+                  document.getElementById('live-sports-schedule')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }, 80);
+              } else {
+                selectHub('sports');
+                scrollToDirectory();
+              }
+            }}
+            onSelectAll={() => {
+              applyQuickNav('all');
+              scrollToDirectory();
+            }}
           />
         </Suspense>
       )}

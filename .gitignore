@@ -8,3 +8,7 @@
 .env*
 !.env.example
 /data/
+/dist-admin/
+/public/assets/aistudio/VID_*.mp4
+/public/assets/aistudio/IMG_*.jpg
+/public/assets/aistudio/Screenshot_*.png

@@ -2,6 +2,7 @@ import type { AppSettings, SubscriptionPlan } from '../types/tv.ts';
 
 export const APP_CONFIG = {
   brandName: '𝓕𝓪𝓱𝓲𝓶 𝓞𝓯𝓯𝓲𝓬𝓲𝓪𝓵 𝓢𝓶𝓪𝓻𝓽 𝓛𝓲𝓿𝓮 𝓣𝓥',
+  appVersion: '1.0.0',
   defaultLogoUrl: '/assets/brand-logo-160.png',
   paymentLabel: 'bKash / Standard Chartered',
   supportWhatsappDisplay: '+8801842630091',
